@@ -1,5 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.core.database import get_db
@@ -9,6 +10,7 @@ from app.models.doctor import Doctor
 from app.models.shift import DoctorShift, VacationRequest, VacationStatus
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.rating import Rating
+from app.services.reminder_service import generate_appointment_ics, send_appointment_reminder_email
 from app.schemas.doctor import (
     DoctorProfileResponse,
     ShiftItem,
@@ -211,6 +213,15 @@ def accept_appointment(
 
     appt.status = AppointmentStatus.ACCEPTED
     db.commit()
+
+    send_appointment_reminder_email(
+        recipient_email=appt.patient.email,
+        recipient_name=appt.patient.full_name,
+        doctor_name=current_user.full_name,
+        specialty_name=doctor.specialty.name if doctor.specialty else "General",
+        appointment_date=appt.appointment_date,
+        event_label="Confirmed"
+    )
     return {"id": appt.id, "status": appt.status.value}
 
 
@@ -221,7 +232,7 @@ def decline_appointment(
     db: Session = Depends(get_db)
 ) -> dict:
     """
-    Decline an appointment up to one day in advance (24-hour deadline rule).
+    Decline a pending appointment request without a 24-hour advance restriction.
 
     @param appointment_id: Target appointment identifier.
     @param current_user: Authenticated doctor user.
@@ -240,6 +251,49 @@ def decline_appointment(
             detail="Appointment not found"
         )
 
+    if appt.status != AppointmentStatus.PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot decline appointment with status '{appt.status.value}'. Only pending requests can be declined."
+        )
+
+    appt.status = AppointmentStatus.DECLINED
+    db.commit()
+    return {"id": appt.id, "status": appt.status.value}
+
+
+@router.patch("/appointments/{appointment_id}/cancel", response_model=dict)
+def cancel_doctor_appointment(
+    appointment_id: int,
+    current_user: User = Depends(require_roles([UserRole.DOCTOR])),
+    db: Session = Depends(get_db)
+) -> dict:
+    """
+    Cancel an already accepted appointment at least 24 hours in advance.
+
+    @param appointment_id: Target appointment identifier.
+    @param current_user: Authenticated doctor user.
+    @param db: Database session dependency.
+    @return: Confirmation status payload.
+    """
+    doctor = _get_current_doctor(db, current_user)
+    appt = db.query(Appointment).filter(
+        Appointment.id == appointment_id,
+        Appointment.doctor_id == doctor.id
+    ).first()
+
+    if not appt:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found"
+        )
+
+    if appt.status != AppointmentStatus.ACCEPTED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot cancel appointment with status '{appt.status.value}'. Only accepted appointments can be cancelled."
+        )
+
     now = datetime.now(timezone.utc)
     appt_time = appt.appointment_date
     if appt_time.tzinfo is None:
@@ -248,18 +302,59 @@ def decline_appointment(
     if now > appt_time - timedelta(hours=24):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Appointments cannot be declined less than 24 hours prior to scheduled time"
+            detail="Appointments can only be cancelled up to 24 hours in advance"
         )
 
-    if appt.status in [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot decline an appointment that is already completed or cancelled"
-        )
-
-    appt.status = AppointmentStatus.DECLINED
+    appt.status = AppointmentStatus.CANCELLED
     db.commit()
     return {"id": appt.id, "status": appt.status.value}
+
+
+@router.get("/appointments/{appointment_id}/ics")
+def download_doctor_appointment_ics(
+    appointment_id: int,
+    current_user: User = Depends(require_roles([UserRole.DOCTOR])),
+    db: Session = Depends(get_db)
+) -> Response:
+    """
+    Download an iCalendar (.ics) appointment reminder for an active doctor appointment.
+
+    @param appointment_id: Target appointment identifier.
+    @param current_user: Authenticated doctor user.
+    @param db: Database session dependency.
+    @return: iCalendar file download response.
+    """
+    doctor = _get_current_doctor(db, current_user)
+    appt = db.query(Appointment).filter(
+        Appointment.id == appointment_id,
+        Appointment.doctor_id == doctor.id
+    ).first()
+
+    if not appt:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found"
+        )
+
+    if appt.status not in [AppointmentStatus.PENDING, AppointmentStatus.ACCEPTED]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Calendar reminders are only available for pending or accepted appointments"
+        )
+
+    ics_content = generate_appointment_ics(
+        appointment_id=appt.id,
+        doctor_name=current_user.full_name,
+        specialty_name=doctor.specialty.name if doctor.specialty else "General",
+        patient_name=appt.patient.full_name,
+        appointment_date=appt.appointment_date,
+        symptoms=appt.symptoms
+    )
+    return Response(
+        content=ics_content,
+        media_type="text/calendar",
+        headers={"Content-Disposition": f'attachment; filename="vitalismed-appointment-{appt.id}.ics"'}
+    )
 
 
 @router.patch("/appointments/{appointment_id}/complete", response_model=dict)

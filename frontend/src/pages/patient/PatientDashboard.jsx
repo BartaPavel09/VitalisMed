@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Calendar, Plus, Clock, FileText, AlertCircle, X, ChevronRight, Stethoscope, Star } from 'lucide-react'
+import { Calendar, Plus, Clock, FileText, AlertCircle, X, ChevronRight, Stethoscope, Star, CalendarPlus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import client from '../../api/client'
 
@@ -46,6 +46,23 @@ export default function PatientDashboard() {
       fetchAppointments()
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to cancel appointment.')
+    }
+  }
+
+  const handleDownloadIcs = async (id) => {
+    setError('')
+    try {
+      const res = await client.get(`/patient/appointments/${id}/ics`, { responseType: 'blob' })
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/calendar' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `vitalismed-appointment-${id}.ics`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch {
+      setError('Failed to download calendar reminder.')
     }
   }
 
@@ -201,6 +218,16 @@ export default function PatientDashboard() {
                                 <Star className="h-3.5 w-3.5" /> Rate Doctor
                               </button>
                             )
+                          )}
+
+                          {(a.status === 'pending' || a.status === 'accepted') && (
+                            <button
+                              onClick={() => handleDownloadIcs(a.id)}
+                              title="Add appointment reminder to calendar (.ics)"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 text-slate-700 px-2.5 py-1.5 text-xs font-medium hover:bg-slate-50 transition"
+                            >
+                              <CalendarPlus className="h-3.5 w-3.5" /> .ics
+                            </button>
                           )}
 
                           {a.can_cancel ? (

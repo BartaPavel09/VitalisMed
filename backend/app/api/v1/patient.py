@@ -1,5 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.deps import require_roles
@@ -8,6 +9,7 @@ from app.models.doctor import Doctor, Specialty
 from app.models.shift import DoctorShift, VacationRequest, VacationStatus, DayOfWeek
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.rating import Rating
+from app.services.reminder_service import generate_appointment_ics, send_appointment_reminder_email
 from app.schemas.admin import SpecialtyResponse
 from app.schemas.patient import (
     PublicDoctorInfo,
@@ -227,6 +229,15 @@ def book_appointment(
     db.commit()
     db.refresh(appointment)
 
+    send_appointment_reminder_email(
+        recipient_email=current_user.email,
+        recipient_name=current_user.full_name,
+        doctor_name=doctor.user.full_name,
+        specialty_name=doctor.specialty.name if doctor.specialty else "General",
+        appointment_date=appointment.appointment_date,
+        event_label="Scheduled"
+    )
+
     return {
         "id": appointment.id,
         "doctor_id": doctor.id,
@@ -293,6 +304,52 @@ def cancel_appointment(
     db.commit()
 
     return {"id": appt.id, "status": appt.status.value, "message": "Appointment cancelled successfully"}
+
+
+@router.get("/appointments/{appointment_id}/ics")
+def download_patient_appointment_ics(
+    appointment_id: int,
+    current_user: User = Depends(require_roles([UserRole.PATIENT])),
+    db: Session = Depends(get_db)
+) -> Response:
+    """
+    Download an iCalendar (.ics) appointment reminder for an active patient appointment.
+
+    @param appointment_id: Target appointment identifier.
+    @param current_user: Authenticated patient user.
+    @param db: Database session dependency.
+    @return: iCalendar file download response.
+    """
+    appt = db.query(Appointment).filter(
+        Appointment.id == appointment_id,
+        Appointment.patient_id == current_user.id
+    ).first()
+
+    if not appt:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found"
+        )
+
+    if appt.status not in [AppointmentStatus.PENDING, AppointmentStatus.ACCEPTED]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Calendar reminders are only available for pending or accepted appointments"
+        )
+
+    ics_content = generate_appointment_ics(
+        appointment_id=appt.id,
+        doctor_name=appt.doctor.user.full_name,
+        specialty_name=appt.doctor.specialty.name if appt.doctor.specialty else "General",
+        patient_name=current_user.full_name,
+        appointment_date=appt.appointment_date,
+        symptoms=appt.symptoms
+    )
+    return Response(
+        content=ics_content,
+        media_type="text/calendar",
+        headers={"Content-Disposition": f'attachment; filename="vitalismed-appointment-{appt.id}.ics"'}
+    )
 
 
 @router.post("/appointments/{appointment_id}/ratings", response_model=RatingResponse, status_code=status.HTTP_201_CREATED)

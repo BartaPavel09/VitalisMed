@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Check, X, FileText, AlertCircle, Clock, ArrowLeft } from 'lucide-react'
+import { Check, X, FileText, AlertCircle, Clock, ArrowLeft, CalendarPlus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import client from '../../api/client'
 
@@ -51,7 +51,36 @@ export default function DoctorAppointments() {
       setActionSuccess('Appointment declined successfully.')
       fetchAppointments()
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to decline appointment. Notice: decline deadline is 24 hours in advance.')
+      setError(err.response?.data?.detail || 'Failed to decline appointment.')
+    }
+  }
+
+  const handleCancel = async (id) => {
+    setError('')
+    setActionSuccess('')
+    try {
+      await client.patch(`/doctor/appointments/${id}/cancel`)
+      setActionSuccess('Appointment cancelled successfully.')
+      fetchAppointments()
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to cancel appointment. Notice: cancellation deadline is 24 hours in advance.')
+    }
+  }
+
+  const handleDownloadIcs = async (id) => {
+    setError('')
+    try {
+      const res = await client.get(`/doctor/appointments/${id}/ics`, { responseType: 'blob' })
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/calendar' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `vitalismed-appointment-${id}.ics`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch {
+      setError('Failed to download calendar reminder.')
     }
   }
 
@@ -190,9 +219,7 @@ export default function DoctorAppointments() {
                                 </button>
                                 <button
                                   onClick={() => handleDecline(a.id)}
-                                  disabled={isWithin24Hours}
-                                  title={isWithin24Hours ? 'Cannot decline within 24h of appointment' : ''}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 transition"
                                 >
                                   <X className="h-3.5 w-3.5" /> Decline
                                 </button>
@@ -200,13 +227,30 @@ export default function DoctorAppointments() {
                             )}
 
                             {a.status === 'accepted' && (
-                              <button
-                                onClick={() => handleComplete(a.id)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20 hover:bg-emerald-700 transition"
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                                Complete Appointment
-                              </button>
+                              <>
+                                <button
+                                  onClick={() => handleComplete(a.id)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20 hover:bg-emerald-700 transition"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  Complete Appointment
+                                </button>
+                                <button
+                                  onClick={() => handleDownloadIcs(a.id)}
+                                  title="Download .ics calendar reminder"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+                                >
+                                  <CalendarPlus className="h-3.5 w-3.5" /> .ics
+                                </button>
+                                <button
+                                  onClick={() => handleCancel(a.id)}
+                                  disabled={isWithin24Hours}
+                                  title={isWithin24Hours ? 'Cannot cancel within 24h of appointment' : 'Cancel scheduled appointment'}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  <X className="h-3.5 w-3.5" /> Cancel
+                                </button>
+                              </>
                             )}
 
                             {a.status === 'completed' && (
