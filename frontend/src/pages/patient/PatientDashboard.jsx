@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Calendar, Plus, Clock, FileText, AlertCircle, X, ChevronRight, Stethoscope, Star, CalendarPlus } from 'lucide-react'
+import { Calendar, Plus, Clock, FileText, AlertCircle, X, Stethoscope, Star, CalendarPlus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import client from '../../api/client'
 
@@ -94,9 +94,7 @@ export default function PatientDashboard() {
   }
 
   const statusBadge = {
-    pending: 'bg-amber-50 text-amber-700 border-amber-200',
-    accepted: 'bg-blue-50 text-blue-700 border-blue-200',
-    declined: 'bg-rose-50 text-rose-700 border-rose-200',
+    scheduled: 'bg-blue-50 text-blue-700 border-blue-200',
     completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     cancelled: 'bg-slate-100 text-slate-600 border-slate-200'
   }
@@ -220,7 +218,7 @@ export default function PatientDashboard() {
                             )
                           )}
 
-                          {(a.status === 'pending' || a.status === 'accepted') && (
+                          {a.status === 'scheduled' && (
                             <button
                               onClick={() => handleDownloadIcs(a.id)}
                               title="Add appointment reminder to calendar (.ics)"
@@ -237,7 +235,7 @@ export default function PatientDashboard() {
                             >
                               <X className="h-3.5 w-3.5" /> Cancel
                             </button>
-                          ) : a.status === 'pending' || a.status === 'accepted' ? (
+                          ) : a.status === 'scheduled' ? (
                             <span className="text-xs text-slate-400" title="Cannot cancel less than 24h prior">
                               Cancellation locked (&lt;24h)
                             </span>

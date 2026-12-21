@@ -6,9 +6,7 @@ from app.core.database import Base
 
 
 class AppointmentStatus(str, enum.Enum):
-    PENDING = "pending"
-    ACCEPTED = "accepted"
-    DECLINED = "declined"
+    SCHEDULED = "scheduled"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
 
@@ -27,7 +25,7 @@ class Appointment(Base):
     patient_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     doctor_id = Column(Integer, ForeignKey("doctors.id", ondelete="CASCADE"), nullable=False)
     appointment_date = Column(DateTime(timezone=True), nullable=False)
-    status = Column(Enum(AppointmentStatus), default=AppointmentStatus.PENDING, nullable=False)
+    status = Column(Enum(AppointmentStatus), default=AppointmentStatus.SCHEDULED, nullable=False)
     symptoms = Column(Text, nullable=True)
     triage_urgency = Column(Enum(TriageUrgency), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

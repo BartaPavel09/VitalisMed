@@ -10,7 +10,7 @@ from app.models.doctor import Doctor
 from app.models.shift import DoctorShift, VacationRequest, VacationStatus
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.rating import Rating
-from app.services.reminder_service import generate_appointment_ics, send_appointment_reminder_email
+from app.services.reminder_service import generate_appointment_ics
 from app.schemas.doctor import (
     DoctorProfileResponse,
     ShiftItem,
@@ -179,89 +179,6 @@ def get_doctor_appointments(
     return results
 
 
-@router.patch("/appointments/{appointment_id}/accept", response_model=dict)
-def accept_appointment(
-    appointment_id: int,
-    current_user: User = Depends(require_roles([UserRole.DOCTOR])),
-    db: Session = Depends(get_db)
-) -> dict:
-    """
-    Accept a pending consultation request.
-
-    @param appointment_id: Target appointment identifier.
-    @param current_user: Authenticated doctor user.
-    @param db: Database session dependency.
-    @return: Confirmation status payload.
-    """
-    doctor = _get_current_doctor(db, current_user)
-    appt = db.query(Appointment).filter(
-        Appointment.id == appointment_id,
-        Appointment.doctor_id == doctor.id
-    ).first()
-
-    if not appt:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Appointment not found"
-        )
-
-    if appt.status != AppointmentStatus.PENDING:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot accept appointment with status '{appt.status.value}'"
-        )
-
-    appt.status = AppointmentStatus.ACCEPTED
-    db.commit()
-
-    send_appointment_reminder_email(
-        recipient_email=appt.patient.email,
-        recipient_name=appt.patient.full_name,
-        doctor_name=current_user.full_name,
-        specialty_name=doctor.specialty.name if doctor.specialty else "General",
-        appointment_date=appt.appointment_date,
-        event_label="Confirmed"
-    )
-    return {"id": appt.id, "status": appt.status.value}
-
-
-@router.patch("/appointments/{appointment_id}/decline", response_model=dict)
-def decline_appointment(
-    appointment_id: int,
-    current_user: User = Depends(require_roles([UserRole.DOCTOR])),
-    db: Session = Depends(get_db)
-) -> dict:
-    """
-    Decline a pending appointment request without a 24-hour advance restriction.
-
-    @param appointment_id: Target appointment identifier.
-    @param current_user: Authenticated doctor user.
-    @param db: Database session dependency.
-    @return: Confirmation status payload.
-    """
-    doctor = _get_current_doctor(db, current_user)
-    appt = db.query(Appointment).filter(
-        Appointment.id == appointment_id,
-        Appointment.doctor_id == doctor.id
-    ).first()
-
-    if not appt:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Appointment not found"
-        )
-
-    if appt.status != AppointmentStatus.PENDING:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot decline appointment with status '{appt.status.value}'. Only pending requests can be declined."
-        )
-
-    appt.status = AppointmentStatus.DECLINED
-    db.commit()
-    return {"id": appt.id, "status": appt.status.value}
-
-
 @router.patch("/appointments/{appointment_id}/cancel", response_model=dict)
 def cancel_doctor_appointment(
     appointment_id: int,
@@ -269,7 +186,7 @@ def cancel_doctor_appointment(
     db: Session = Depends(get_db)
 ) -> dict:
     """
-    Cancel an already accepted appointment at least 24 hours in advance.
+    Cancel a scheduled appointment at least 24 hours in advance.
 
     @param appointment_id: Target appointment identifier.
     @param current_user: Authenticated doctor user.
@@ -288,10 +205,10 @@ def cancel_doctor_appointment(
             detail="Appointment not found"
         )
 
-    if appt.status != AppointmentStatus.ACCEPTED:
+    if appt.status != AppointmentStatus.SCHEDULED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot cancel appointment with status '{appt.status.value}'. Only accepted appointments can be cancelled."
+            detail=f"Cannot cancel appointment with status '{appt.status.value}'. Only scheduled appointments can be cancelled."
         )
 
     now = datetime.now(timezone.utc)
@@ -305,7 +222,7 @@ def cancel_doctor_appointment(
             detail="Appointments can only be cancelled up to 24 hours in advance"
         )
 
-    appt.status = AppointmentStatus.CANCELLED
+    setattr(appt, "status", AppointmentStatus.CANCELLED)
     db.commit()
     return {"id": appt.id, "status": appt.status.value}
 
@@ -317,7 +234,7 @@ def download_doctor_appointment_ics(
     db: Session = Depends(get_db)
 ) -> Response:
     """
-    Download an iCalendar (.ics) appointment reminder for an active doctor appointment.
+    Download an iCalendar (.ics) appointment reminder for a scheduled doctor appointment.
 
     @param appointment_id: Target appointment identifier.
     @param current_user: Authenticated doctor user.
@@ -336,10 +253,10 @@ def download_doctor_appointment_ics(
             detail="Appointment not found"
         )
 
-    if appt.status not in [AppointmentStatus.PENDING, AppointmentStatus.ACCEPTED]:
+    if appt.status != AppointmentStatus.SCHEDULED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Calendar reminders are only available for pending or accepted appointments"
+            detail="Calendar reminders are only available for scheduled appointments"
         )
 
     ics_content = generate_appointment_ics(
@@ -364,7 +281,7 @@ def complete_appointment(
     db: Session = Depends(get_db)
 ) -> dict:
     """
-    Mark an accepted appointment as completed.
+    Mark a scheduled appointment as completed.
 
     @param appointment_id: Target appointment identifier.
     @param current_user: Authenticated doctor user.
@@ -383,10 +300,10 @@ def complete_appointment(
             detail="Appointment not found"
         )
 
-    if appt.status != AppointmentStatus.ACCEPTED:
+    if appt.status != AppointmentStatus.SCHEDULED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot complete appointment with status '{appt.status.value}'. Must be accepted first."
+            detail=f"Cannot complete appointment with status '{appt.status.value}'. Only scheduled appointments can be completed."
         )
 
     appt.status = AppointmentStatus.COMPLETED

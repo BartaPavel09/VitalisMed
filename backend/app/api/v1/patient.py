@@ -1,6 +1,7 @@
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.deps import require_roles
@@ -20,6 +21,8 @@ from app.schemas.patient import (
 )
 
 router = APIRouter(dependencies=[Depends(require_roles([UserRole.PATIENT]))])
+
+APPOINTMENT_DURATION_MINUTES = 30
 
 WEEKDAY_MAP = {
     0: DayOfWeek.MONDAY,
@@ -85,6 +88,58 @@ def get_available_doctors(
     return results
 
 
+@router.get("/doctors/{doctor_id}/booked-slots", response_model=list[str])
+def get_booked_slots(
+    doctor_id: int,
+    appointment_date: date,
+    current_user: User = Depends(require_roles([UserRole.PATIENT])),
+    db: Session = Depends(get_db)
+) -> list[str]:
+    """
+    Retrieve unavailable 30-minute time slots for a doctor and the active patient on a given date.
+
+    @param doctor_id: Target doctor identifier.
+    @param appointment_date: Target calendar date in YYYY-MM-DD format.
+    @param current_user: Authenticated patient user.
+    @param db: Database session dependency.
+    @return: Sorted list of occupied 30-minute slot start times in HH:MM format.
+    """
+    day_start = datetime(
+        appointment_date.year,
+        appointment_date.month,
+        appointment_date.day,
+        tzinfo=timezone.utc
+    )
+    day_end = day_start + timedelta(days=1)
+
+    existing = db.query(Appointment).filter(
+        Appointment.status == AppointmentStatus.SCHEDULED,
+        or_(
+            Appointment.doctor_id == doctor_id,
+            Appointment.patient_id == current_user.id
+        ),
+        Appointment.appointment_date >= day_start - timedelta(minutes=APPOINTMENT_DURATION_MINUTES),
+        Appointment.appointment_date < day_end
+    ).all()
+
+    blocked_slots: set[str] = set()
+    for appt in existing:
+        appt_dt = appt.appointment_date
+        if appt_dt.tzinfo is None:
+            appt_dt = appt_dt.replace(tzinfo=timezone.utc)
+        else:
+            appt_dt = appt_dt.astimezone(timezone.utc)
+
+        appt_end = appt_dt + timedelta(minutes=APPOINTMENT_DURATION_MINUTES)
+        for slot_minute in range(0, 24 * 60, APPOINTMENT_DURATION_MINUTES):
+            slot_dt = day_start + timedelta(minutes=slot_minute)
+            slot_end = slot_dt + timedelta(minutes=APPOINTMENT_DURATION_MINUTES)
+            if slot_dt < appt_end and appt_dt < slot_end:
+                blocked_slots.add(f"{slot_minute // 60:02d}:{slot_minute % 60:02d}")
+
+    return sorted(blocked_slots)
+
+
 @router.get("/appointments", response_model=list[PatientAppointmentResponse])
 def get_my_appointments(
     current_user: User = Depends(require_roles([UserRole.PATIENT])),
@@ -110,7 +165,7 @@ def get_my_appointments(
             appt_time = appt_time.replace(tzinfo=timezone.utc)
 
         can_cancel = (
-            a.status in [AppointmentStatus.PENDING, AppointmentStatus.ACCEPTED]
+            a.status == AppointmentStatus.SCHEDULED
             and now <= appt_time - timedelta(hours=24)
         )
 
@@ -176,6 +231,12 @@ def book_appointment(
             detail="Appointment date must be scheduled in the future"
         )
 
+    if appt_time.minute not in (0, 30) or appt_time.second != 0 or appt_time.microsecond != 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Appointments must be scheduled on 30-minute intervals (:00 or :30)"
+        )
+
     appt_date_only = appt_time.date()
     vacation = db.query(VacationRequest).filter(
         VacationRequest.doctor_id == doctor.id,
@@ -191,38 +252,63 @@ def book_appointment(
         )
 
     weekday_enum = WEEKDAY_MAP[appt_time.weekday()]
-    appt_time_only = appt_time.time()
+    appt_start_min = appt_time.hour * 60 + appt_time.minute
+    appt_end_min = appt_start_min + APPOINTMENT_DURATION_MINUTES
 
-    shift = db.query(DoctorShift).filter(
+    day_shifts = db.query(DoctorShift).filter(
         DoctorShift.doctor_id == doctor.id,
-        DoctorShift.day_of_week == weekday_enum,
-        DoctorShift.start_time <= appt_time_only,
-        DoctorShift.end_time > appt_time_only
-    ).first()
+        DoctorShift.day_of_week == weekday_enum
+    ).all()
 
-    if not shift:
+    matching_shift = next(
+        (
+            s for s in day_shifts
+            if (s.start_time.hour * 60 + s.start_time.minute) <= appt_start_min
+            and appt_end_min <= (s.end_time.hour * 60 + s.end_time.minute)
+        ),
+        None
+    )
+
+    if not matching_shift:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Doctor does not have active clinical shift hours at the selected time on {weekday_enum.value.capitalize()}"
         )
 
-    conflict = db.query(Appointment).filter(
+    window_start = appt_time - timedelta(minutes=APPOINTMENT_DURATION_MINUTES)
+    window_end = appt_time + timedelta(minutes=APPOINTMENT_DURATION_MINUTES)
+
+    doctor_conflict = db.query(Appointment).filter(
         Appointment.doctor_id == doctor.id,
-        Appointment.status.in_([AppointmentStatus.PENDING, AppointmentStatus.ACCEPTED]),
-        Appointment.appointment_date == appt_time
+        Appointment.status == AppointmentStatus.SCHEDULED,
+        Appointment.appointment_date > window_start,
+        Appointment.appointment_date < window_end
     ).first()
 
-    if conflict:
+    if doctor_conflict:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Doctor already has an appointment scheduled at this exact time"
+            detail="This 30-minute time slot is already booked for the selected doctor"
+        )
+
+    patient_conflict = db.query(Appointment).filter(
+        Appointment.patient_id == current_user.id,
+        Appointment.status == AppointmentStatus.SCHEDULED,
+        Appointment.appointment_date > window_start,
+        Appointment.appointment_date < window_end
+    ).first()
+
+    if patient_conflict:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You already have another appointment scheduled during this 30-minute time slot"
         )
 
     appointment = Appointment(
         patient_id=current_user.id,
         doctor_id=doctor.id,
         appointment_date=appt_time,
-        status=AppointmentStatus.PENDING,
+        status=AppointmentStatus.SCHEDULED,
         symptoms=appt_in.symptoms
     )
     db.add(appointment)
@@ -248,7 +334,7 @@ def book_appointment(
         "symptoms": appointment.symptoms,
         "triage_urgency": appointment.triage_urgency,
         "created_at": appointment.created_at,
-        "can_cancel": True,
+        "can_cancel": now <= appt_time - timedelta(hours=24),
         "has_prescription": False,
         "diagnosis": None,
         "medication_instructions": None,
@@ -283,7 +369,7 @@ def cancel_appointment(
             detail="Appointment not found"
         )
 
-    if appt.status not in [AppointmentStatus.PENDING, AppointmentStatus.ACCEPTED]:
+    if appt.status != AppointmentStatus.SCHEDULED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot cancel appointment with status '{appt.status.value}'"
@@ -331,10 +417,10 @@ def download_patient_appointment_ics(
             detail="Appointment not found"
         )
 
-    if appt.status not in [AppointmentStatus.PENDING, AppointmentStatus.ACCEPTED]:
+    if appt.status != AppointmentStatus.SCHEDULED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Calendar reminders are only available for pending or accepted appointments"
+            detail="Calendar reminders are only available for scheduled appointments"
         )
 
     ics_content = generate_appointment_ics(

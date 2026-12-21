@@ -72,9 +72,7 @@ export default function DoctorDashboard() {
   }
 
   const appointmentStatusBadge = {
-    pending: 'bg-amber-50 text-amber-700 border-amber-200',
-    accepted: 'bg-blue-50 text-blue-700 border-blue-200',
-    declined: 'bg-rose-50 text-rose-700 border-rose-200',
+    scheduled: 'bg-blue-50 text-blue-700 border-blue-200',
     completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     cancelled: 'bg-slate-100 text-slate-600 border-slate-200'
   }
@@ -125,23 +123,6 @@ export default function DoctorDashboard() {
               </div>
             </div>
           </div>
-
-          <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-100 pt-6">
-            <Link
-              to="/doctor/appointments"
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20 transition hover:bg-emerald-700"
-            >
-              <Calendar className="h-4 w-4" />
-              Manage Appointments
-            </Link>
-            <button
-              onClick={() => setShowVacationModal(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              <Plus className="h-4 w-4" />
-              Request Vacation
-            </button>
-          </div>
         </div>
 
         {error && (
@@ -160,16 +141,16 @@ export default function DoctorDashboard() {
             </div>
             <Link
               to="/doctor/appointments"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20 transition hover:bg-emerald-700"
             >
-              View All Appointments <ArrowRight className="h-3.5 w-3.5" />
+              Manage Appointments <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
           <div className="mt-4 divide-y divide-slate-100">
             {appointments.length === 0 ? (
               <p className="py-6 text-center text-sm text-slate-500">
-                No scheduled appointments. When patients book consultations, they will appear here.
+                No scheduled appointments. When patients book appointments, they will appear here.
               </p>
             ) : (
               appointments.map((a) => (
@@ -241,9 +222,10 @@ export default function DoctorDashboard() {
               </div>
               <button
                 onClick={() => setShowVacationModal(true)}
-                className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
               >
-                + New Request
+                <Plus className="h-3.5 w-3.5" />
+                Request Vacation
               </button>
             </div>
 

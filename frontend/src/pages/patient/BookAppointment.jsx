@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Calendar, Clock, Stethoscope, AlertCircle, ArrowLeft, CheckCircle2, ChevronDown } from 'lucide-react'
+import { Clock, AlertCircle, ArrowLeft, CheckCircle2, ChevronDown } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import client from '../../api/client'
 import { formatTime } from '../../utils/dateFormat'
@@ -26,7 +26,7 @@ const minutesToTime = (totalMinutes) => {
 }
 
 /**
- * Appointment booking workflow allowing patients to filter by specialty, review doctor shifts, and schedule visits.
+ * Appointment booking workflow allowing patients to filter by specialty, review doctor shifts, and schedule appointments.
  *
  * @return {JSX.Element} Appointment booking interface.
  */
@@ -37,6 +37,8 @@ export default function BookAppointment() {
   const [selectedDoctorId, setSelectedDoctorId] = useState('')
   const [appointmentDate, setAppointmentDate] = useState('')
   const [appointmentTime, setAppointmentTime] = useState('')
+  const [bookedSlots, setBookedSlots] = useState([])
+  const [loadingSlots, setLoadingSlots] = useState(false)
   const [symptoms, setSymptoms] = useState('')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -48,6 +50,28 @@ export default function BookAppointment() {
   useEffect(() => {
     fetchSpecialtiesAndDoctors()
   }, [])
+
+  useEffect(() => {
+    if (!selectedDoctorId || !appointmentDate) {
+      setBookedSlots([])
+      return
+    }
+    fetchBookedSlots(selectedDoctorId, appointmentDate)
+  }, [selectedDoctorId, appointmentDate])
+
+  const fetchBookedSlots = async (doctorId, dateStr) => {
+    setLoadingSlots(true)
+    try {
+      const res = await client.get(
+        `/patient/doctors/${doctorId}/booked-slots?appointment_date=${dateStr}`
+      )
+      setBookedSlots(res.data || [])
+    } catch {
+      setBookedSlots([])
+    } finally {
+      setLoadingSlots(false)
+    }
+  }
 
   const fetchSpecialtiesAndDoctors = async (specId = '') => {
     setLoading(true)
@@ -97,6 +121,10 @@ export default function BookAppointment() {
       }, 1500)
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to book appointment.')
+      if (selectedDoctorId && appointmentDate) {
+        setAppointmentTime('')
+        fetchBookedSlots(selectedDoctorId, appointmentDate)
+      }
     } finally {
       setSubmitting(false)
     }
@@ -141,11 +169,17 @@ export default function BookAppointment() {
       }
     })
 
-    const slots = Array.from(slotSet).sort()
-    if (slots.length === 0) {
+    const allShiftSlots = Array.from(slotSet).sort()
+    if (allShiftSlots.length === 0) {
       return { slots: [], statusMessage: 'No remaining 30-minute time slots available for this date.' }
     }
-    return { slots, statusMessage: '' }
+
+    const bookedSet = new Set(bookedSlots)
+    const freeSlots = allShiftSlots.filter((slot) => !bookedSet.has(slot))
+    if (freeSlots.length === 0) {
+      return { slots: [], statusMessage: 'All 30-minute time slots are already booked for this date.' }
+    }
+    return { slots: freeSlots, statusMessage: '' }
   }
 
   const { slots: availableSlots, statusMessage: slotStatusMessage } = getAvailableSlots()
@@ -286,6 +320,10 @@ export default function BookAppointment() {
                 {!selectedDoctor || !appointmentDate ? (
                   <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-500">
                     Select a doctor and appointment date to view available 30-minute time slots.
+                  </div>
+                ) : loadingSlots ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-500">
+                    Checking available 30-minute time slots...
                   </div>
                 ) : availableSlots.length === 0 ? (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800">

@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session
 from app.api.v1 import api_router
 from app.core.config import settings
 from app.core.database import engine, Base, get_db
+from app.core.migrations import migrate_appointment_status_enum
 import app.models
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    migrate_appointment_status_enum(engine)
     Base.metadata.create_all(bind=engine)
     yield
 
