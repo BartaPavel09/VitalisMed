@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
-import { Clock, AlertCircle, ArrowLeft, CheckCircle2, ChevronDown } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useState, useEffect, useRef } from 'react'
+import { AlertCircle, ArrowLeft, CheckCircle2, ChevronDown, Clock, Stethoscope } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import client from '../../api/client'
 import { formatTime } from '../../utils/dateFormat'
+import { extractApiError } from '../../utils/apiError'
 
 const WEEKDAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
@@ -25,51 +26,105 @@ const minutesToTime = (totalMinutes) => {
   return `${hours}:${minutes}`
 }
 
+const buildLocalIsoDateTime = (dateStr, timeStr) => {
+  const [year, month, day] = dateStr.split('-').map(Number)
+  const [hours, minutes] = timeStr.split(':').map(Number)
+  const localDate = new Date(year, month - 1, day, hours, minutes, 0)
+  const offsetMinutes = -localDate.getTimezoneOffset()
+  const sign = offsetMinutes >= 0 ? '+' : '-'
+  const absOffset = Math.abs(offsetMinutes)
+  const offsetHours = String(Math.floor(absOffset / 60)).padStart(2, '0')
+  const offsetMins = String(absOffset % 60).padStart(2, '0')
+  return `${dateStr}T${timeStr}:00${sign}${offsetHours}:${offsetMins}`
+}
+
 /**
- * Appointment booking workflow allowing patients to filter by specialty, review doctor shifts, and schedule appointments.
+ * Appointment scheduling workflow allowing patients to filter by specialty, review doctor shifts, and book appointments.
  *
- * @return {JSX.Element} Appointment booking interface.
+ * @return {JSX.Element} Appointment scheduling interface.
  */
 export default function BookAppointment() {
+  const location = useLocation()
+  const initialSpecialtyId = location.state?.specialtyId || ''
+  const initialSymptoms = location.state?.symptoms || ''
+  const initialTriageUrgency = location.state?.triageUrgency || ''
+
   const [specialties, setSpecialties] = useState([])
   const [doctors, setDoctors] = useState([])
-  const [selectedSpecialty, setSelectedSpecialty] = useState('')
+  const [selectedSpecialty, setSelectedSpecialty] = useState(initialSpecialtyId)
   const [selectedDoctorId, setSelectedDoctorId] = useState('')
   const [appointmentDate, setAppointmentDate] = useState('')
   const [appointmentTime, setAppointmentTime] = useState('')
   const [bookedSlots, setBookedSlots] = useState([])
   const [loadingSlots, setLoadingSlots] = useState(false)
-  const [symptoms, setSymptoms] = useState('')
+  const [symptoms, setSymptoms] = useState(initialSymptoms)
+  const [triageUrgency, setTriageUrgency] = useState(initialTriageUrgency)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
 
   const navigate = useNavigate()
+  const redirectTimerRef = useRef(null)
+  const slotsRequestIdRef = useRef(0)
 
   useEffect(() => {
-    fetchSpecialtiesAndDoctors()
+    let active = true
+    async function loadInitialDirectory() {
+      try {
+        const [specRes, docRes] = await Promise.all([
+          client.get('/patient/specialties'),
+          client.get(
+            initialSpecialtyId
+              ? `/patient/doctors?specialty_id=${initialSpecialtyId}`
+              : '/patient/doctors'
+          )
+        ])
+        if (!active) return
+        setSpecialties(specRes.data)
+        setDoctors(docRes.data)
+      } catch {
+        if (!active) return
+        setError('Failed to load clinic doctor directories.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadInitialDirectory()
+    return () => {
+      active = false
+    }
+  }, [initialSpecialtyId])
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current)
+      }
+    }
   }, [])
 
-  useEffect(() => {
-    if (!selectedDoctorId || !appointmentDate) {
-      setBookedSlots([])
-      return
-    }
-    fetchBookedSlots(selectedDoctorId, appointmentDate)
-  }, [selectedDoctorId, appointmentDate])
-
   const fetchBookedSlots = async (doctorId, dateStr) => {
+    const requestId = ++slotsRequestIdRef.current
     setLoadingSlots(true)
     try {
+      const [year, month, day] = dateStr.split('-').map(Number)
+      const tzOffsetMinutes = new Date(year, month - 1, day, 12, 0, 0).getTimezoneOffset()
       const res = await client.get(
-        `/patient/doctors/${doctorId}/booked-slots?appointment_date=${dateStr}`
+        `/patient/doctors/${doctorId}/booked-slots?appointment_date=${dateStr}&tz_offset_minutes=${tzOffsetMinutes}`
       )
-      setBookedSlots(res.data || [])
+      if (slotsRequestIdRef.current === requestId) {
+        setBookedSlots(res.data || [])
+      }
     } catch {
-      setBookedSlots([])
+      if (slotsRequestIdRef.current === requestId) {
+        setBookedSlots([])
+      }
     } finally {
-      setLoadingSlots(false)
+      if (slotsRequestIdRef.current === requestId) {
+        setLoadingSlots(false)
+      }
     }
   }
 
@@ -94,6 +149,13 @@ export default function BookAppointment() {
     const specId = e.target.value
     setSelectedSpecialty(specId)
     setSelectedDoctorId('')
+    setAppointmentTime('')
+    slotsRequestIdRef.current += 1
+    setBookedSlots([])
+    setLoadingSlots(false)
+    if (specId && initialSpecialtyId && specId !== initialSpecialtyId) {
+      setTriageUrgency('')
+    }
     fetchSpecialtiesAndDoctors(specId)
   }
 
@@ -107,20 +169,21 @@ export default function BookAppointment() {
     setSubmitting(true)
 
     try {
-      const combinedDateTime = `${appointmentDate}T${appointmentTime}:00`
+      const combinedDateTime = buildLocalIsoDateTime(appointmentDate, appointmentTime)
 
       await client.post('/patient/appointments', {
         doctor_id: parseInt(selectedDoctorId, 10),
         appointment_date: combinedDateTime,
-        symptoms: symptoms || null
+        symptoms: symptoms.trim() || null,
+        triage_urgency: triageUrgency || null
       })
 
       setSuccess(true)
-      setTimeout(() => {
-        navigate('/patient/dashboard')
+      redirectTimerRef.current = setTimeout(() => {
+        navigate('/patient/appointments')
       }, 1500)
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to book appointment.')
+      setError(extractApiError(err, 'Failed to schedule appointment.'))
       if (selectedDoctorId && appointmentDate) {
         setAppointmentTime('')
         fetchBookedSlots(selectedDoctorId, appointmentDate)
@@ -139,7 +202,7 @@ export default function BookAppointment() {
       (v) => appointmentDate >= v.start_date && appointmentDate <= v.end_date
     )
     if (isOnVacation) {
-      return { slots: [], statusMessage: 'Doctor is on approved vacation on this date.' }
+      return { slots: [], statusMessage: 'Doctor is on an approved vacation request on this date.' }
     }
 
     const [year, month, day] = appointmentDate.split('-').map(Number)
@@ -149,7 +212,7 @@ export default function BookAppointment() {
     if (dayShifts.length === 0) {
       return {
         slots: [],
-        statusMessage: `Doctor has no clinical shift hours on ${weekdayName.charAt(0).toUpperCase() + weekdayName.slice(1)}.`
+        statusMessage: `Doctor has no medical shift hours on ${weekdayName.charAt(0).toUpperCase() + weekdayName.slice(1)}.`
       }
     }
 
@@ -177,7 +240,7 @@ export default function BookAppointment() {
     const bookedSet = new Set(bookedSlots)
     const freeSlots = allShiftSlots.filter((slot) => !bookedSet.has(slot))
     if (freeSlots.length === 0) {
-      return { slots: [], statusMessage: 'All 30-minute time slots are already booked for this date.' }
+      return { slots: [], statusMessage: 'All 30-minute time slots are already reserved for this date.' }
     }
     return { slots: freeSlots, statusMessage: '' }
   }
@@ -185,70 +248,101 @@ export default function BookAppointment() {
   const { slots: availableSlots, statusMessage: slotStatusMessage } = getAvailableSlots()
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-50 py-10">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#f7f5f0] py-8 sm:py-10">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
         <Link
           to="/patient/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 mb-6"
+          className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-[#525450] transition-colors duration-150 hover:text-[#191b1a]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Dashboard
+          <ArrowLeft className="h-4 w-4 text-[#6e706a]" strokeWidth={1.5} />
+          <span>Back to overview</span>
         </Link>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-          <div className="mb-6">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Schedule Medical Appointment
+        <div className="rounded-2xl border border-[#e4e0d8] bg-white p-6 sm:p-8 shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
+          <div className="border-b border-[#e4e0d8] pb-5">
+            <h1 className="text-2xl font-medium tracking-[-0.02em] text-[#191b1a]">
+              Schedule medical appointment
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Choose a medical specialty, select your doctor, and schedule an appointment within their active clinic hours.
+            <p className="mt-1 text-sm text-[#525450]">
+              Choose a medical specialty, select a doctor, and pick an open 30-minute slot within their active shifts
             </p>
           </div>
 
           {error && (
-            <div className="mb-6 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-              <AlertCircle className="h-5 w-5 shrink-0" />
+            <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3.5 text-sm text-[#b91c1c]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="mb-6 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-              <CheckCircle2 className="h-5 w-5 shrink-0" />
-              <span>Appointment booked successfully! Redirecting to dashboard...</span>
+            <div className="mt-6 flex items-center gap-2.5 rounded-xl border border-[#7ecba9] bg-[#e6f6ef] p-3.5 text-sm text-[#047857]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <span>Appointment scheduled. Redirecting to appointments...</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="mt-6 space-y-5">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                1. Select Medical Specialty
+              <label htmlFor="book-specialty" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                Medical specialty
               </label>
               <div className="relative">
                 <select
+                  id="book-specialty"
                   value={selectedSpecialty}
                   onChange={handleSpecialtyChange}
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-3 pr-10 text-sm text-slate-800 focus:border-blue-600 focus:outline-none"
+                  className="h-10 w-full appearance-none rounded-lg border border-[#e4e0d8] bg-white pl-3 pr-9 text-sm text-[#191b1a] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                 >
-                  <option value="">All Clinical Specialties</option>
+                  <option value="">All medical specialties</option>
                   {specialties.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <ChevronDown
+                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6e706a]"
+                  strokeWidth={1.5}
+                />
               </div>
+              {triageUrgency ? (
+                <div className="mt-2 flex items-center justify-between rounded-lg border border-[#e4e0d8] bg-[#f7f5f0] px-3 py-2 text-xs text-[#525450]">
+                  <span className="inline-flex items-center gap-2">
+                    <Stethoscope className="h-3.5 w-3.5 text-[#1d4ed8]" strokeWidth={1.5} />
+                    <span>
+                      Pre-filled from symptom triage · Urgency:{' '}
+                      <span className="font-medium capitalize text-[#191b1a]">{triageUrgency}</span>
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTriageUrgency('')}
+                    className="font-medium text-[#1e40af] hover:text-[#1d4ed8]"
+                  >
+                    Clear
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-1.5 text-xs text-[#6e706a]">
+                  Not sure which specialty matches your symptoms?{' '}
+                  <Link to="/patient/triage" className="font-medium text-[#1e40af] hover:text-[#1d4ed8]">
+                    Use symptom triage
+                  </Link>
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                2. Choose Doctor
+              <label htmlFor="book-doctor" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                Doctor
               </label>
               {loading ? (
-                <div className="py-4 text-center text-xs text-slate-400">Loading doctors...</div>
+                <div className="py-3 text-xs text-[#6e706a]">Loading doctors...</div>
               ) : (
                 <div className="relative">
                   <select
+                    id="book-doctor"
                     required
                     value={selectedDoctorId}
                     onChange={(e) => {
@@ -257,37 +351,54 @@ export default function BookAppointment() {
                       setAppointmentTime('')
                       const doc = doctors.find((d) => d.id === parseInt(docId, 10))
                       if (doc && doc.specialty_id) {
-                        setSelectedSpecialty(String(doc.specialty_id))
+                        const docSpecId = String(doc.specialty_id)
+                        setSelectedSpecialty(docSpecId)
+                        if (initialSpecialtyId && docSpecId !== initialSpecialtyId) {
+                          setTriageUrgency('')
+                        }
+                      }
+                      if (docId && appointmentDate) {
+                        fetchBookedSlots(docId, appointmentDate)
+                      } else {
+                        slotsRequestIdRef.current += 1
+                        setBookedSlots([])
+                        setLoadingSlots(false)
                       }
                     }}
-                    className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-3 pr-10 text-sm text-slate-800 focus:border-blue-600 focus:outline-none"
+                    className="h-10 w-full appearance-none rounded-lg border border-[#e4e0d8] bg-white pl-3 pr-9 text-sm text-[#191b1a] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                   >
-                    <option value="">Select Doctor</option>
+                    <option value="">Select doctor</option>
                     {doctors.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.full_name} ({d.specialty_name})
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <ChevronDown
+                    className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6e706a]"
+                    strokeWidth={1.5}
+                  />
                 </div>
               )}
             </div>
 
-            {/* Doctor Shift Schedule Display */}
             {selectedDoctor && (
-              <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 text-xs">
-                <div className="font-semibold text-slate-800 flex items-center gap-1.5 mb-2">
-                  <Clock className="h-4 w-4 text-blue-600" />
-                  Doctor Working Hours:
+              <div className="rounded-xl border border-[#e4e0d8] bg-[#f7f5f0] p-4">
+                <div className="mb-2.5 flex items-center gap-2 text-xs font-medium text-[#191b1a]">
+                  <Clock className="h-3.5 w-3.5 text-[#6e706a]" strokeWidth={1.5} />
+                  <span>Weekly shift hours</span>
                 </div>
                 {selectedDoctor.shifts.length === 0 ? (
-                  <p className="text-slate-500">No recurring shifts posted for this doctor.</p>
+                  <p className="text-xs text-[#525450]">No recurring shifts assigned for this doctor.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {selectedDoctor.shifts.map((s) => (
-                      <span key={s.id} className="rounded-md bg-white border border-blue-200 px-2.5 py-1 text-slate-700 font-mono">
-                        <strong className="capitalize">{s.day_of_week}</strong>: {formatTime(s.start_time)} - {formatTime(s.end_time)}
+                      <span
+                        key={s.id}
+                        className="rounded-md border border-[#e4e0d8] bg-white px-2.5 py-1 font-mono text-xs tabular-nums text-[#525450]"
+                      >
+                        <span className="font-sans font-medium capitalize text-[#191b1a]">{s.day_of_week}</span>{' '}
+                        {formatTime(s.start_time)} – {formatTime(s.end_time)}
                       </span>
                     ))}
                   </div>
@@ -297,40 +408,50 @@ export default function BookAppointment() {
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                  3. Appointment Date
+                <label htmlFor="book-date" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                  Appointment date
                 </label>
                 <input
+                  id="book-date"
                   type="date"
                   required
                   min={getLocalTodayString()}
                   value={appointmentDate}
                   onChange={(e) => {
-                    setAppointmentDate(e.target.value)
+                    const nextDate = e.target.value
+                    setAppointmentDate(nextDate)
                     setAppointmentTime('')
+                    if (selectedDoctorId && nextDate) {
+                      fetchBookedSlots(selectedDoctorId, nextDate)
+                    } else {
+                      slotsRequestIdRef.current += 1
+                      setBookedSlots([])
+                      setLoadingSlots(false)
+                    }
                   }}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:border-blue-600 focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                  Time Slot (30-min intervals)
-                </label>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-sm font-medium text-[#191b1a]">Available time slots</label>
+                  <span className="font-mono text-xs text-[#6e706a]">30-min intervals</span>
+                </div>
                 {!selectedDoctor || !appointmentDate ? (
-                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-500">
+                  <div className="rounded-xl border border-dashed border-[#d5d0c5] bg-[#f7f5f0] p-4 text-xs text-[#6e706a]">
                     Select a doctor and appointment date to view available 30-minute time slots.
                   </div>
                 ) : loadingSlots ? (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-500">
-                    Checking available 30-minute time slots...
+                  <div className="rounded-xl border border-[#e4e0d8] bg-[#f7f5f0] p-4 text-xs text-[#6e706a]">
+                    Checking available time slots...
                   </div>
                 ) : availableSlots.length === 0 ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800">
+                  <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] p-4 text-xs text-[#92400e]">
                     {slotStatusMessage}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
                     {availableSlots.map((slot) => {
                       const isSelected = appointmentTime === slot
                       return (
@@ -338,10 +459,10 @@ export default function BookAppointment() {
                           key={slot}
                           type="button"
                           onClick={() => setAppointmentTime(slot)}
-                          className={`rounded-xl border py-2 text-xs font-mono font-semibold transition ${
+                          className={`h-9 rounded-lg border font-mono text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/30 ${
                             isSelected
-                              ? 'border-blue-600 bg-blue-600 text-white shadow-sm shadow-blue-500/20'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50'
+                              ? 'border-[#1d4ed8] bg-[#1d4ed8] text-white'
+                              : 'border-[#e4e0d8] bg-white text-[#191b1a] hover:border-[#1d4ed8] hover:bg-[#f7f5f0]'
                           }`}
                         >
                           {formatTime(slot)}
@@ -354,24 +475,31 @@ export default function BookAppointment() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                4. Primary Symptoms or Reason for Appointment
+              <label htmlFor="book-symptoms" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                Symptoms or reason for appointment
               </label>
               <textarea
+                id="book-symptoms"
                 rows="3"
                 value={symptoms}
-                onChange={(e) => setSymptoms(e.target.value)}
-                placeholder="Describe what you are experiencing (e.g. sharp headache, persistent cough for 4 days)..."
-                className="w-full rounded-xl border border-slate-200 p-3.5 text-sm focus:border-blue-600 focus:outline-none"
+                onChange={(e) => {
+                  const nextVal = e.target.value
+                  setSymptoms(nextVal)
+                  if (!nextVal.trim()) {
+                    setTriageUrgency('')
+                  }
+                }}
+                placeholder="Describe what you are experiencing (e.g. sharp headache, persistent cough for 4 days)"
+                className="w-full rounded-lg border border-[#e4e0d8] bg-white p-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
               ></textarea>
             </div>
 
             <button
               type="submit"
-              disabled={submitting}
-              className="w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-500/20 transition hover:bg-blue-700 disabled:opacity-60"
+              disabled={submitting || success}
+              className="h-10 w-full rounded-lg bg-[#1d4ed8] text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 focus-visible:ring-offset-2"
             >
-              {submitting ? 'Verifying & Booking...' : 'Confirm Booking'}
+              {submitting ? 'Scheduling...' : 'Confirm appointment'}
             </button>
           </form>
         </div>

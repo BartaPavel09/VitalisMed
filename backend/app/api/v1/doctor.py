@@ -116,9 +116,9 @@ def submit_vacation_request(
     db: Session = Depends(get_db)
 ) -> VacationRequest:
     """
-    Submit a new vacation leave request for administrative review.
+    Submit a new vacation request for administrative review.
 
-    @param vacation_in: Vacation payload containing date interval and optional justification.
+    @param vacation_in: Vacation request payload containing date interval and optional justification.
     @param current_user: Authenticated doctor user.
     @param db: Database session dependency.
     @return: Created VacationRequest record in PENDING status.
@@ -150,7 +150,7 @@ def get_doctor_appointments(
     db: Session = Depends(get_db)
 ) -> list[dict]:
     """
-    Retrieve all consultations booked with the active doctor.
+    Retrieve all appointments booked with the active doctor.
 
     @param current_user: Authenticated doctor user.
     @param db: Database session dependency.

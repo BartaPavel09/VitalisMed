@@ -79,8 +79,18 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
+  /**
+   * Update the cached authenticated user profile in context (e.g. after profile edits).
+   *
+   * @param {Object} updatedUser - Updated user profile object from the backend.
+   * @return {void}
+   */
+  const updateUser = (updatedUser) => {
+    setUser(updatedUser)
+  }
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   )
@@ -91,6 +101,7 @@ export function AuthProvider({ children }) {
  *
  * @return {Object} Authentication state and handler functions.
  */
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext)
   if (!context) {

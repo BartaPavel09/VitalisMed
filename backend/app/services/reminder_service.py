@@ -36,10 +36,10 @@ def generate_appointment_ics(
 
     @param appointment_id: Unique appointment identifier.
     @param doctor_name: Full name of the assigned doctor.
-    @param specialty_name: Clinical specialty name.
+    @param specialty_name: Medical specialty name.
     @param patient_name: Full name of the patient.
     @param appointment_date: Scheduled appointment date and time.
-    @param symptoms: Optional reported symptoms or visit reason.
+    @param symptoms: Optional reported symptoms or appointment reason.
     @param duration_minutes: Appointment slot duration in minutes.
     @return: Valid .ics file content string.
     """
@@ -107,7 +107,7 @@ def send_appointment_reminder_email(
     @param recipient_email: Destination email address.
     @param recipient_name: Recipient display name.
     @param doctor_name: Assigned doctor full name.
-    @param specialty_name: Clinical specialty name.
+    @param specialty_name: Medical specialty name.
     @param appointment_date: Scheduled appointment timestamp.
     @param event_label: Lifecycle label such as Scheduled or Confirmed.
     @return: None

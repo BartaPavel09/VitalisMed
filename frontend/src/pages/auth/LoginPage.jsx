@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Activity, Lock, Mail, AlertCircle } from 'lucide-react'
+import { AlertCircle, Lock, Mail } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { AsclepiusIcon } from '../../components/MedicalIcons'
+import { extractApiError } from '../../utils/apiError'
 
 /**
  * User login page supporting patient, doctor, and administrator credentials.
@@ -26,62 +28,69 @@ export default function LoginPage() {
       await login(email, password)
       navigate('/dashboard')
     } catch (err) {
-      const message = err.response?.data?.detail || 'Authentication failed. Please verify credentials.'
-      setError(message)
+      setError(extractApiError(err, 'Authentication failed. Please verify credentials.'))
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-            <Activity className="h-7 w-7" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Sign in to VitalisMed</h1>
-          <p className="mt-1.5 text-sm text-slate-500">Access your appointments, medical records, and consultations</p>
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#f7f5f0] px-4 py-12">
+      <div className="w-full max-w-md rounded-2xl border border-[#e4e0d8] bg-white p-6 sm:p-8 shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
+        <div className="mb-6">
+          <AsclepiusIcon className="h-6 w-6 text-[#1d4ed8]" />
+          <h1 className="mt-4 text-2xl font-medium tracking-[-0.02em] text-[#191b1a]">
+            Sign in to VitalisMed
+          </h1>
+          <p className="mt-1 text-sm text-[#525450]">
+            Access your appointments, medical history, and prescriptions
+          </p>
         </div>
 
         {error && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+          <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3.5 text-sm text-[#b91c1c]">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">Email address</label>
+            <label htmlFor="login-email" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+              Email address
+            </label>
             <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                <Mail className="h-5 w-5" />
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6e706a]">
+                <Mail className="h-4 w-4" strokeWidth={1.5} />
               </div>
               <input
+                id="login-email"
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-100"
+                className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white pl-9 pr-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">Password</label>
+            <label htmlFor="login-password" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+              Password
+            </label>
             <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                <Lock className="h-5 w-5" />
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6e706a]">
+                <Lock className="h-4 w-4" strokeWidth={1.5} />
               </div>
               <input
+                id="login-password"
                 type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-100"
+                placeholder="Enter password"
+                className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white pl-9 pr-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
               />
             </div>
           </div>
@@ -89,15 +98,15 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-500/20 transition hover:bg-blue-700 disabled:opacity-60"
+            className="mt-2 h-10 w-full rounded-lg bg-[#1d4ed8] text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 focus-visible:ring-offset-2"
           >
-            {submitting ? 'Authenticating...' : 'Sign In'}
+            {submitting ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 
-        <p className="mt-8 text-center text-sm text-slate-500">
-          Do not have an account?{' '}
-          <Link to="/register" className="font-semibold text-blue-600 hover:text-blue-700">
+        <p className="mt-6 border-t border-[#e4e0d8] pt-5 text-sm text-[#525450]">
+          New patient?{' '}
+          <Link to="/register" className="font-medium text-[#1e40af] hover:text-[#1d4ed8]">
             Create patient account
           </Link>
         </p>

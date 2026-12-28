@@ -14,7 +14,9 @@ import VacationApprovals from './pages/admin/VacationApprovals'
 import DoctorDashboard from './pages/doctor/DoctorDashboard'
 import DoctorAppointments from './pages/doctor/DoctorAppointments'
 import PatientDashboard from './pages/patient/PatientDashboard'
+import PatientAppointments from './pages/patient/PatientAppointments'
 import BookAppointment from './pages/patient/BookAppointment'
+import SymptomTriage from './pages/patient/SymptomTriage'
 
 /**
  * Root application component connecting global contexts and routing.
@@ -25,7 +27,7 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+        <div className="flex min-h-screen flex-col bg-[#f7f5f0] text-[#191b1a]">
           <Navbar />
           <main className="flex-1">
             <Routes>
@@ -105,10 +107,26 @@ function App() {
                 }
               />
               <Route
+                path="/patient/appointments"
+                element={
+                  <ProtectedRoute allowedRoles={['patient']}>
+                    <PatientAppointments />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/patient/book"
                 element={
                   <ProtectedRoute allowedRoles={['patient']}>
                     <BookAppointment />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/patient/triage"
+                element={
+                  <ProtectedRoute allowedRoles={['patient']}>
+                    <SymptomTriage />
                   </ProtectedRoute>
                 }
               />

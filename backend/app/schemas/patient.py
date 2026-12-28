@@ -37,6 +37,7 @@ class AppointmentCreate(BaseModel):
     doctor_id: int
     appointment_date: datetime
     symptoms: str | None = None
+    triage_urgency: TriageUrgency | None = None
 
 
 class RatingCreate(BaseModel):

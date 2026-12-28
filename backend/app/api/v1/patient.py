@@ -1,8 +1,10 @@
 from datetime import date, datetime, timezone, timedelta
-from fastapi import APIRouter, Depends, HTTPException, status
+from zoneinfo import ZoneInfo
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
+from app.core.config import settings
 from app.core.database import get_db
 from app.api.deps import require_roles
 from app.models.user import User, UserRole
@@ -35,10 +37,19 @@ WEEKDAY_MAP = {
 }
 
 
+def _get_clinic_timezone() -> ZoneInfo:
+    """
+    Resolve the configured clinic IANA timezone used for shifts and vacations.
+
+    @return: ZoneInfo instance for clinic local time calculations.
+    """
+    return ZoneInfo(settings.CLINIC_TIMEZONE)
+
+
 @router.get("/specialties", response_model=list[SpecialtyResponse])
 def get_patient_specialties(db: Session = Depends(get_db)) -> list[Specialty]:
     """
-    Retrieve clinical specialties available for appointment booking.
+    Retrieve medical specialties available for appointment booking.
 
     @param db: Database session dependency.
     @return: List of medical specialties.
@@ -58,7 +69,17 @@ def get_available_doctors(
     @param db: Database session dependency.
     @return: List of doctors with scheduling availability.
     """
-    query = db.query(Doctor).join(User).filter(User.is_active == True)
+    query = (
+        db.query(Doctor)
+        .join(User)
+        .options(
+            joinedload(Doctor.user),
+            joinedload(Doctor.specialty),
+            selectinload(Doctor.shifts),
+            selectinload(Doctor.vacations)
+        )
+        .filter(User.is_active == True)
+    )
     if specialty_id:
         query = query.filter(Doctor.specialty_id == specialty_id)
 
@@ -66,11 +87,11 @@ def get_available_doctors(
     results = []
 
     for doc in doctors:
-        shifts = db.query(DoctorShift).filter(DoctorShift.doctor_id == doc.id).all()
-        vacations = db.query(VacationRequest).filter(
-            VacationRequest.doctor_id == doc.id,
-            VacationRequest.status == VacationStatus.APPROVED
-        ).all()
+        approved_vacations = [
+            {"start_date": v.start_date, "end_date": v.end_date}
+            for v in doc.vacations
+            if v.status == VacationStatus.APPROVED
+        ]
 
         results.append({
             "id": doc.id,
@@ -81,8 +102,8 @@ def get_available_doctors(
             "bio": doc.bio,
             "specialty_id": doc.specialty_id,
             "specialty_name": doc.specialty.name if doc.specialty else "General",
-            "shifts": shifts,
-            "vacations": [{"start_date": v.start_date, "end_date": v.end_date} for v in vacations]
+            "shifts": doc.shifts,
+            "vacations": approved_vacations
         })
 
     return results
@@ -92,6 +113,7 @@ def get_available_doctors(
 def get_booked_slots(
     doctor_id: int,
     appointment_date: date,
+    tz_offset_minutes: int | None = Query(default=None, ge=-840, le=840),
     current_user: User = Depends(require_roles([UserRole.PATIENT])),
     db: Session = Depends(get_db)
 ) -> list[str]:
@@ -100,15 +122,21 @@ def get_booked_slots(
 
     @param doctor_id: Target doctor identifier.
     @param appointment_date: Target calendar date in YYYY-MM-DD format.
+    @param tz_offset_minutes: Optional client timezone offset from Date.getTimezoneOffset() in minutes.
     @param current_user: Authenticated patient user.
     @param db: Database session dependency.
     @return: Sorted list of occupied 30-minute slot start times in HH:MM format.
     """
+    target_tz = (
+        timezone(timedelta(minutes=-tz_offset_minutes))
+        if tz_offset_minutes is not None
+        else _get_clinic_timezone()
+    )
     day_start = datetime(
         appointment_date.year,
         appointment_date.month,
         appointment_date.day,
-        tzinfo=timezone.utc
+        tzinfo=target_tz
     )
     day_end = day_start + timedelta(days=1)
 
@@ -127,8 +155,7 @@ def get_booked_slots(
         appt_dt = appt.appointment_date
         if appt_dt.tzinfo is None:
             appt_dt = appt_dt.replace(tzinfo=timezone.utc)
-        else:
-            appt_dt = appt_dt.astimezone(timezone.utc)
+        appt_dt = appt_dt.astimezone(target_tz)
 
         appt_end = appt_dt + timedelta(minutes=APPOINTMENT_DURATION_MINUTES)
         for slot_minute in range(0, 24 * 60, APPOINTMENT_DURATION_MINUTES):
@@ -206,9 +233,9 @@ def book_appointment(
     db: Session = Depends(get_db)
 ) -> dict:
     """
-    Book a new clinical appointment verifying doctor shifts, approved vacations, and 24h cancellation rule.
+    Book a new medical appointment verifying doctor shifts, approved vacations, and 24h cancellation rule.
 
-    @param appt_in: Appointment booking payload.
+    @param appt_in: Appointment payload.
     @param current_user: Authenticated patient user.
     @param db: Database session dependency.
     @return: Created appointment representation.
@@ -220,24 +247,30 @@ def book_appointment(
             detail="Doctor not available for appointments"
         )
 
+    clinic_tz = _get_clinic_timezone()
     appt_time = appt_in.appointment_date
     if appt_time.tzinfo is None:
-        appt_time = appt_time.replace(tzinfo=timezone.utc)
+        appt_time = appt_time.replace(tzinfo=clinic_tz)
+    appt_clinic_time = appt_time.astimezone(clinic_tz)
 
     now = datetime.now(timezone.utc)
-    if appt_time <= now:
+    if appt_clinic_time <= now:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Appointment date must be scheduled in the future"
         )
 
-    if appt_time.minute not in (0, 30) or appt_time.second != 0 or appt_time.microsecond != 0:
+    if (
+        appt_clinic_time.minute not in (0, 30)
+        or appt_clinic_time.second != 0
+        or appt_clinic_time.microsecond != 0
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Appointments must be scheduled on 30-minute intervals (:00 or :30)"
         )
 
-    appt_date_only = appt_time.date()
+    appt_date_only = appt_clinic_time.date()
     vacation = db.query(VacationRequest).filter(
         VacationRequest.doctor_id == doctor.id,
         VacationRequest.status == VacationStatus.APPROVED,
@@ -251,8 +284,8 @@ def book_appointment(
             detail="Doctor is on approved vacation during the selected date"
         )
 
-    weekday_enum = WEEKDAY_MAP[appt_time.weekday()]
-    appt_start_min = appt_time.hour * 60 + appt_time.minute
+    weekday_enum = WEEKDAY_MAP[appt_clinic_time.weekday()]
+    appt_start_min = appt_clinic_time.hour * 60 + appt_clinic_time.minute
     appt_end_min = appt_start_min + APPOINTMENT_DURATION_MINUTES
 
     day_shifts = db.query(DoctorShift).filter(
@@ -272,11 +305,11 @@ def book_appointment(
     if not matching_shift:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Doctor does not have active clinical shift hours at the selected time on {weekday_enum.value.capitalize()}"
+            detail=f"Doctor does not have active medical shift hours at the selected time on {weekday_enum.value.capitalize()}"
         )
 
-    window_start = appt_time - timedelta(minutes=APPOINTMENT_DURATION_MINUTES)
-    window_end = appt_time + timedelta(minutes=APPOINTMENT_DURATION_MINUTES)
+    window_start = appt_clinic_time - timedelta(minutes=APPOINTMENT_DURATION_MINUTES)
+    window_end = appt_clinic_time + timedelta(minutes=APPOINTMENT_DURATION_MINUTES)
 
     doctor_conflict = db.query(Appointment).filter(
         Appointment.doctor_id == doctor.id,
@@ -307,9 +340,10 @@ def book_appointment(
     appointment = Appointment(
         patient_id=current_user.id,
         doctor_id=doctor.id,
-        appointment_date=appt_time,
+        appointment_date=appt_clinic_time,
         status=AppointmentStatus.SCHEDULED,
-        symptoms=appt_in.symptoms
+        symptoms=appt_in.symptoms,
+        triage_urgency=appt_in.triage_urgency
     )
     db.add(appointment)
     db.commit()
@@ -334,7 +368,7 @@ def book_appointment(
         "symptoms": appointment.symptoms,
         "triage_urgency": appointment.triage_urgency,
         "created_at": appointment.created_at,
-        "can_cancel": now <= appt_time - timedelta(hours=24),
+        "can_cancel": now <= appt_clinic_time - timedelta(hours=24),
         "has_prescription": False,
         "diagnosis": None,
         "medication_instructions": None,

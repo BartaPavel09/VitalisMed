@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
-import { Plus, UserCheck, UserX, Stethoscope, Mail, Phone, Clock, Trash2, X, Edit3, AlertCircle, ChevronDown } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ChevronDown, Clock, Edit3, Plus, Trash2, UserCheck, UserX, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import client from '../../api/client'
 import { formatTime } from '../../utils/dateFormat'
+import { extractApiError, sanitizePhoneInput } from '../../utils/apiError'
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 
@@ -10,8 +12,6 @@ const HALF_HOUR_OPTIONS = Array.from({ length: 48 }, (_, index) => {
   const minutes = index % 2 === 0 ? '00' : '30'
   return `${hours}:${minutes}`
 })
-
-const sanitizePhoneInput = (value) => value.replace(/[^0-9+\-\s()]/g, '')
 
 /**
  * Compact 24-hour 30-minute interval time picker popover.
@@ -42,14 +42,14 @@ function CompactTimePicker({ value, onChange }) {
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-800 hover:border-blue-500 focus:border-blue-600 focus:outline-none"
+        className="flex h-9 w-full items-center justify-between rounded-lg border border-[#e4e0d8] bg-white px-2.5 font-mono text-xs tabular-nums text-[#191b1a] transition-colors duration-150 hover:border-[#1d4ed8] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
       >
         <span>{formatTime(value)}</span>
-        <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+        <ChevronDown className="h-3.5 w-3.5 text-[#6e706a]" strokeWidth={1.5} />
       </button>
 
       {open && (
-        <div className="absolute left-0 z-50 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+        <div className="absolute left-0 z-50 mt-1.5 w-60 rounded-xl border border-[#e4e0d8] bg-white p-2 shadow-[0_8px_24px_rgba(25,27,26,0.1)]">
           <div className="grid max-h-52 grid-cols-4 gap-1 overflow-y-auto">
             {HALF_HOUR_OPTIONS.map((slot) => (
               <button
@@ -59,10 +59,10 @@ function CompactTimePicker({ value, onChange }) {
                   onChange(slot)
                   setOpen(false)
                 }}
-                className={`rounded-lg py-1.5 text-xs font-mono transition ${
+                className={`rounded-md py-1.5 font-mono text-xs tabular-nums transition-colors duration-150 ${
                   slot === value
-                    ? 'bg-blue-600 font-semibold text-white'
-                    : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                    ? 'bg-[#1d4ed8] font-medium text-white'
+                    : 'text-[#525450] hover:bg-[#efece5] hover:text-[#191b1a]'
                 }`}
               >
                 {formatTime(slot)}
@@ -117,11 +117,31 @@ export default function ManageDoctors() {
   })
 
   useEffect(() => {
-    fetchData()
+    let active = true
+    async function loadInitialData() {
+      try {
+        const [docsRes, specsRes] = await Promise.all([
+          client.get('/admin/doctors'),
+          client.get('/admin/specialties')
+        ])
+        if (!active) return
+        setDoctors(docsRes.data)
+        setSpecialties(specsRes.data)
+      } catch {
+        if (!active) return
+        setError('Failed to load clinic records.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadInitialData()
+    return () => {
+      active = false
+    }
   }, [])
 
   const fetchData = async () => {
-    setLoading(true)
     setError('')
     try {
       const [docsRes, specsRes] = await Promise.all([
@@ -163,8 +183,7 @@ export default function ManageDoctors() {
       })
       fetchData()
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setModalError(Array.isArray(detail) ? detail[0]?.msg || 'Invalid doctor input.' : detail || 'Failed to register doctor.')
+      setModalError(extractApiError(err, 'Failed to register doctor.'))
     }
   }
 
@@ -195,8 +214,7 @@ export default function ManageDoctors() {
       setEditingDoctor(null)
       fetchData()
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setModalError(Array.isArray(detail) ? detail[0]?.msg || 'Invalid doctor input.' : detail || 'Failed to update doctor details.')
+      setModalError(extractApiError(err, 'Failed to update doctor details.'))
     }
   }
 
@@ -233,7 +251,7 @@ export default function ManageDoctors() {
       const res = await client.get(`/admin/doctors/${selectedDoctorForShifts.id}/shifts`)
       setShifts(res.data)
     } catch (err) {
-      setShiftError(err.response?.data?.detail || 'Failed to add shift schedule.')
+      setShiftError(extractApiError(err, 'Failed to add shift schedule.'))
     }
   }
 
@@ -248,224 +266,248 @@ export default function ManageDoctors() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-50 py-10">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#f7f5f0] py-8 sm:py-10">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <Link
+          to="/admin/dashboard"
+          className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-[#525450] transition-colors duration-150 hover:text-[#191b1a]"
+        >
+          <ArrowLeft className="h-4 w-4 text-[#6e706a]" strokeWidth={1.5} />
+          <span>Back to overview</span>
+        </Link>
+
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-              Doctor Management
+            <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-[#191b1a]">
+              Doctors
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Register medical specialists, maintain active practice credentials, and schedule hospital shifts.
+            <p className="mt-1 text-sm text-[#525450]">
+              Register doctors, maintain medical licenses, and assign weekly shifts
             </p>
           </div>
           <button
+            type="button"
             onClick={() => {
               setModalError('')
               setShowAddModal(true)
             }}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-500/20 transition hover:bg-blue-700"
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#1d4ed8] px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98]"
           >
-            <Plus className="h-4 w-4" />
-            Add New Doctor
+            <Plus className="h-4 w-4" strokeWidth={1.5} />
+            <span>Add doctor</span>
           </button>
         </div>
 
         {error && (
-          <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            {error}
+          <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-4 text-sm text-[#b91c1c]">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+            <span>{error}</span>
           </div>
         )}
 
         {loading ? (
           <div className="flex h-64 items-center justify-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent"></div>
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#e4e0d8] border-t-[#1d4ed8]"></div>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-6 py-4">Doctor</th>
-                  <th className="px-6 py-4">Specialty</th>
-                  <th className="px-6 py-4">Medical License</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {doctors.length === 0 ? (
+          <div className="rounded-2xl border border-[#e4e0d8] bg-white shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-[#e4e0d8] text-left text-sm">
+                <thead className="bg-[#f7f5f0]/70 text-xs font-medium text-[#6e706a]">
                   <tr>
-                    <td colSpan="5" className="px-6 py-12 text-center text-slate-500">
-                      No doctors registered yet. Click &quot;Add New Doctor&quot; to enroll your first doctor.
-                    </td>
+                    <th className="px-6 py-3 font-medium">Doctor</th>
+                    <th className="px-6 py-3 font-medium">Specialty</th>
+                    <th className="px-6 py-3 font-medium">Medical license</th>
+                    <th className="px-6 py-3 font-medium">Status</th>
+                    <th className="px-6 py-3 text-right font-medium">Actions</th>
                   </tr>
-                ) : (
-                  doctors.map((doc) => (
-                    <tr key={doc.id} className="hover:bg-slate-50/50 transition">
-                      <td className="px-6 py-4">
-                        <div className="font-semibold text-slate-900">{doc.full_name}</div>
-                        <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
-                          <span className="flex items-center gap-1"><Mail className="h-3 w-3" />{doc.email}</span>
-                          {doc.phone_number && (
-                            <span className="flex items-center gap-1"><Phone className="h-3 w-3" />{doc.phone_number}</span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 border border-blue-100">
-                          <Stethoscope className="h-3.5 w-3.5" />
-                          {doc.specialty_name || 'General'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 font-mono text-xs text-slate-600">
-                        {doc.license_number}
-                      </td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            doc.is_active
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-rose-50 text-rose-700 border border-rose-200'
-                          }`}
-                        >
-                          {doc.is_active ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => openEditModal(doc)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => openShiftsModal(doc)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition"
-                          >
-                            <Clock className="h-3.5 w-3.5" />
-                            Shifts
-                          </button>
-                          <button
-                            onClick={() => handleToggleStatus(doc.id)}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                              doc.is_active
-                                ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
-                                : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                            }`}
-                          >
-                            {doc.is_active ? (
-                              <>
-                                <UserX className="h-3.5 w-3.5" /> Deactivate
-                              </>
-                            ) : (
-                              <>
-                                <UserCheck className="h-3.5 w-3.5" /> Activate
-                              </>
-                            )}
-                          </button>
-                        </div>
+                </thead>
+                <tbody className="divide-y divide-[#e4e0d8]">
+                  {doctors.length === 0 ? (
+                    <tr>
+                      <td colSpan="5" className="px-6 py-12 text-center text-sm text-[#525450]">
+                        No doctors registered yet. Select &quot;Add doctor&quot; to enroll the first doctor.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    doctors.map((doc) => (
+                      <tr key={doc.id} className="transition-colors duration-150 hover:bg-[#f7f5f0]/50">
+                        <td className="px-6 py-4">
+                          <div className="font-medium text-[#191b1a]">{doc.full_name}</div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#525450]">
+                            <span>{doc.email}</span>
+                            {doc.phone_number && (
+                              <span className="font-mono tabular-nums text-[#6e706a]">
+                                {doc.phone_number}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4">
+                          <span className="rounded-md bg-[#efece5] px-2.5 py-1 text-xs font-medium text-[#525450]">
+                            {doc.specialty_name || 'General'}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 font-mono text-xs tabular-nums text-[#525450]">
+                          {doc.license_number}
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#191b1a]">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                doc.is_active ? 'bg-[#047857]' : 'bg-[#b91c1c]'
+                              }`}
+                            />
+                            <span>{doc.is_active ? 'Active' : 'Inactive'}</span>
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(doc)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e4e0d8] bg-white px-2.5 text-xs font-medium text-[#191b1a] transition-colors duration-150 hover:bg-[#efece5]/70"
+                            >
+                              <Edit3 className="h-3.5 w-3.5 text-[#525450]" strokeWidth={1.5} />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openShiftsModal(doc)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e4e0d8] bg-white px-2.5 text-xs font-medium text-[#191b1a] transition-colors duration-150 hover:bg-[#efece5]/70"
+                            >
+                              <Clock className="h-3.5 w-3.5 text-[#525450]" strokeWidth={1.5} />
+                              <span>Shifts</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(doc.id)}
+                              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border bg-white px-2.5 text-xs font-medium transition-colors duration-150 ${
+                                doc.is_active
+                                  ? 'border-[#fecaca] text-[#b91c1c] hover:bg-[#fef2f2]'
+                                  : 'border-[#7ecba9] text-[#047857] hover:bg-[#e6f6ef]'
+                              }`}
+                            >
+                              {doc.is_active ? (
+                                <>
+                                  <UserX className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                  <span>Deactivate</span>
+                                </>
+                              ) : (
+                                <>
+                                  <UserCheck className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                  <span>Activate</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
-        {/* Modal: Add Doctor */}
         {showAddModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-            <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <h3 className="text-lg font-bold text-slate-900">Enroll Medical Specialist</h3>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#191b1a]/35 backdrop-blur-[2px] p-4">
+            <div className="w-full max-w-lg rounded-2xl border border-[#e4e0d8] bg-white p-6 shadow-[0_12px_32px_rgba(25,27,26,0.12)]">
+              <div className="flex items-center justify-between border-b border-[#e4e0d8] pb-4">
+                <h3 className="text-lg font-medium text-[#191b1a]">Register doctor</h3>
                 <button
+                  type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  className="rounded-lg p-1.5 text-[#6e706a] transition-colors duration-150 hover:bg-[#efece5] hover:text-[#191b1a]"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               </div>
 
-              <form onSubmit={handleCreateDoctor} className="mt-4 space-y-4">
+              <form onSubmit={handleCreateDoctor} className="mt-5 space-y-4">
                 {modalError && (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-xs text-[#b91c1c]">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
                     <span>{modalError}</span>
                   </div>
                 )}
+
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Full Name</label>
+                  <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Full name</label>
                   <input
                     type="text"
                     required
                     value={formData.fullName}
                     onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    placeholder="Dr. Gregory House"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                    placeholder="Dr. Elena Ionescu"
+                    className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
+                    <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Email address</label>
                     <input
                       type="email"
                       required
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                       placeholder="doctor@vitalismed.com"
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                      className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Password</label>
+                    <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Password</label>
                     <input
                       type="password"
                       required
                       value={formData.password}
                       onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      placeholder="••••••••"
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                      placeholder="Set password"
+                      className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Specialty</label>
-                    <select
-                      required
-                      value={formData.specialtyId}
-                      onChange={(e) => setFormData({ ...formData, specialtyId: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none bg-white"
-                    >
-                      <option value="">Select Specialty</option>
-                      {specialties.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
+                    <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Specialty</label>
+                    <div className="relative">
+                      <select
+                        required
+                        value={formData.specialtyId}
+                        onChange={(e) => setFormData({ ...formData, specialtyId: e.target.value })}
+                        className="h-10 w-full appearance-none rounded-lg border border-[#e4e0d8] bg-white pl-3 pr-8 text-sm text-[#191b1a] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                      >
+                        <option value="">Select specialty</option>
+                        {specialties.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6e706a]"
+                        strokeWidth={1.5}
+                      />
+                    </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Medical License / Parafă #</label>
+                    <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Medical license</label>
                     <input
                       type="text"
                       required
                       value={formData.licenseNumber}
                       onChange={(e) => setFormData({ ...formData, licenseNumber: e.target.value })}
                       placeholder="LIC-12345"
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                      className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 font-mono text-sm text-[#191b1a] placeholder:font-sans placeholder:text-[#8c8e87] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Phone Number</label>
+                  <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Phone number</label>
                   <input
                     type="tel"
                     inputMode="tel"
@@ -474,18 +516,18 @@ export default function ManageDoctors() {
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: sanitizePhoneInput(e.target.value) })}
                     placeholder="+40 700 000 000"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Biography / Credentials</label>
+                  <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Biography (optional)</label>
                   <textarea
                     rows="2"
                     value={formData.bio}
                     onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-                    placeholder="Clinical qualifications, residency history, subspecialty areas..."
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                    placeholder="Medical qualifications and specialty focus"
+                    className="w-full rounded-lg border border-[#e4e0d8] bg-white p-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                   ></textarea>
                 </div>
 
@@ -493,15 +535,15 @@ export default function ManageDoctors() {
                   <button
                     type="button"
                     onClick={() => setShowAddModal(false)}
-                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    className="h-9 rounded-lg border border-[#e4e0d8] bg-white px-4 text-xs font-medium text-[#525450] transition-colors duration-150 hover:bg-[#efece5]/70 hover:text-[#191b1a]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-sm shadow-blue-500/20"
+                    className="h-9 rounded-lg bg-[#1d4ed8] px-4 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98]"
                   >
-                    Save Doctor
+                    Save doctor
                   </button>
                 </div>
               </form>
@@ -509,72 +551,79 @@ export default function ManageDoctors() {
           </div>
         )}
 
-        {/* Modal: Edit Doctor Credentials & Specialty */}
         {editingDoctor && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-            <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#191b1a]/35 backdrop-blur-[2px] p-4">
+            <div className="w-full max-w-lg rounded-2xl border border-[#e4e0d8] bg-white p-6 shadow-[0_12px_32px_rgba(25,27,26,0.12)]">
+              <div className="flex items-start justify-between border-b border-[#e4e0d8] pb-4">
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900">Edit Doctor Profile & License</h3>
-                  <p className="text-xs text-slate-500">{editingDoctor.email}</p>
+                  <h3 className="text-lg font-medium text-[#191b1a]">Edit doctor profile</h3>
+                  <p className="mt-0.5 text-xs text-[#525450]">{editingDoctor.email}</p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setEditingDoctor(null)}
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  className="rounded-lg p-1.5 text-[#6e706a] transition-colors duration-150 hover:bg-[#efece5] hover:text-[#191b1a]"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               </div>
 
-              <form onSubmit={handleUpdateDoctor} className="mt-4 space-y-4">
+              <form onSubmit={handleUpdateDoctor} className="mt-5 space-y-4">
                 {modalError && (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-xs text-[#b91c1c]">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
                     <span>{modalError}</span>
                   </div>
                 )}
+
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Full Name</label>
+                  <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Full name</label>
                   <input
                     type="text"
                     required
                     value={editFormData.fullName}
                     onChange={(e) => setEditFormData({ ...editFormData, fullName: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Specialty</label>
-                    <select
-                      required
-                      value={editFormData.specialtyId}
-                      onChange={(e) => setEditFormData({ ...editFormData, specialtyId: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none bg-white"
-                    >
-                      <option value="">Select Specialty</option>
-                      {specialties.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
+                    <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Specialty</label>
+                    <div className="relative">
+                      <select
+                        required
+                        value={editFormData.specialtyId}
+                        onChange={(e) => setEditFormData({ ...editFormData, specialtyId: e.target.value })}
+                        className="h-10 w-full appearance-none rounded-lg border border-[#e4e0d8] bg-white pl-3 pr-8 text-sm text-[#191b1a] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                      >
+                        <option value="">Select specialty</option>
+                        {specialties.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6e706a]"
+                        strokeWidth={1.5}
+                      />
+                    </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Medical License / Parafă #</label>
+                    <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Medical license</label>
                     <input
                       type="text"
                       required
                       value={editFormData.licenseNumber}
                       onChange={(e) => setEditFormData({ ...editFormData, licenseNumber: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                      className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 font-mono text-sm text-[#191b1a] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Phone Number</label>
+                  <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Phone number</label>
                   <input
                     type="tel"
                     inputMode="tel"
@@ -582,17 +631,17 @@ export default function ManageDoctors() {
                     title="Enter 7-15 digits (e.g. +40 700 000 000)"
                     value={editFormData.phone}
                     onChange={(e) => setEditFormData({ ...editFormData, phone: sanitizePhoneInput(e.target.value) })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Biography / Credentials</label>
+                  <label className="mb-1.5 block text-sm font-medium text-[#191b1a]">Biography (optional)</label>
                   <textarea
                     rows="2"
                     value={editFormData.bio}
                     onChange={(e) => setEditFormData({ ...editFormData, bio: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                    className="w-full rounded-lg border border-[#e4e0d8] bg-white p-3 text-sm text-[#191b1a] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                   ></textarea>
                 </div>
 
@@ -600,15 +649,15 @@ export default function ManageDoctors() {
                   <button
                     type="button"
                     onClick={() => setEditingDoctor(null)}
-                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    className="h-9 rounded-lg border border-[#e4e0d8] bg-white px-4 text-xs font-medium text-[#525450] transition-colors duration-150 hover:bg-[#efece5]/70 hover:text-[#191b1a]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-sm shadow-blue-500/20"
+                    className="h-9 rounded-lg bg-[#1d4ed8] px-4 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98]"
                   >
-                    Save Changes
+                    Save changes
                   </button>
                 </div>
               </form>
@@ -616,41 +665,43 @@ export default function ManageDoctors() {
           </div>
         )}
 
-        {/* Modal: Weekly Shifts with Labor Code Rest Rules */}
         {selectedDoctorForShifts && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-            <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#191b1a]/35 backdrop-blur-[2px] p-4">
+            <div className="w-full max-w-xl rounded-2xl border border-[#e4e0d8] bg-white p-6 shadow-[0_12px_32px_rgba(25,27,26,0.12)]">
+              <div className="flex items-start justify-between border-b border-[#e4e0d8] pb-4">
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900">
-                    Weekly Shifts: {selectedDoctorForShifts.full_name}
+                  <h3 className="text-lg font-medium text-[#191b1a]">
+                    Weekly shifts · {selectedDoctorForShifts.full_name}
                   </h3>
-                  <p className="text-xs text-slate-500">{selectedDoctorForShifts.specialty_name}</p>
+                  <p className="mt-0.5 text-xs text-[#525450]">{selectedDoctorForShifts.specialty_name}</p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setSelectedDoctorForShifts(null)}
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  className="rounded-lg p-1.5 text-[#6e706a] transition-colors duration-150 hover:bg-[#efece5] hover:text-[#191b1a]"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               </div>
 
               {shiftError && (
-                <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-xs text-[#b91c1c]">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
                   <span>{shiftError}</span>
                 </div>
               )}
 
-              {/* Form to add a shift */}
-              <form onSubmit={handleAddShift} className="mt-4 flex flex-wrap items-end gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <div className="flex-1 min-w-[130px]">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Day</label>
+              <form
+                onSubmit={handleAddShift}
+                className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-[#e4e0d8] bg-[#f7f5f0] p-3.5"
+              >
+                <div className="min-w-[130px] flex-1">
+                  <label className="mb-1 block text-xs font-medium text-[#525450]">Day</label>
                   <div className="relative">
                     <select
                       value={shiftForm.dayOfWeek}
                       onChange={(e) => setShiftForm({ ...shiftForm, dayOfWeek: e.target.value })}
-                      className="w-full appearance-none rounded-lg border border-slate-200 px-2.5 py-2 pr-8 text-xs bg-white capitalize focus:border-blue-600 focus:outline-none"
+                      className="h-9 w-full appearance-none rounded-lg border border-[#e4e0d8] bg-white pl-2.5 pr-8 text-xs capitalize text-[#191b1a] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                     >
                       {DAYS.map((d) => (
                         <option key={d} value={d} className="capitalize">
@@ -658,12 +709,15 @@ export default function ManageDoctors() {
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown
+                      className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6e706a]"
+                      strokeWidth={1.5}
+                    />
                   </div>
                 </div>
 
                 <div className="w-28">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Start Time</label>
+                  <label className="mb-1 block text-xs font-medium text-[#525450]">Start time</label>
                   <CompactTimePicker
                     value={shiftForm.startTime}
                     onChange={(val) => setShiftForm({ ...shiftForm, startTime: val })}
@@ -671,7 +725,7 @@ export default function ManageDoctors() {
                 </div>
 
                 <div className="w-28">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">End Time</label>
+                  <label className="mb-1 block text-xs font-medium text-[#525450]">End time</label>
                   <CompactTimePicker
                     value={shiftForm.endTime}
                     onChange={(val) => setShiftForm({ ...shiftForm, endTime: val })}
@@ -680,37 +734,38 @@ export default function ManageDoctors() {
 
                 <button
                   type="submit"
-                  className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition"
+                  className="h-9 rounded-lg bg-[#1d4ed8] px-3.5 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98]"
                 >
-                  Add Shift
+                  Add shift
                 </button>
               </form>
 
-              {/* Shifts list */}
-              <div className="mt-4 max-h-60 overflow-y-auto space-y-2">
+              <div className="mt-4 max-h-60 divide-y divide-[#e4e0d8] overflow-y-auto rounded-xl border border-[#e4e0d8]">
                 {shifts.length === 0 ? (
-                  <p className="text-center py-6 text-xs text-slate-500">
+                  <p className="py-6 text-center text-xs text-[#6e706a]">
                     No recurring shifts assigned yet.
                   </p>
                 ) : (
                   shifts.map((s) => (
                     <div
                       key={s.id}
-                      className="flex items-center justify-between rounded-lg border border-slate-100 bg-white p-3 shadow-xs"
+                      className="flex items-center justify-between bg-white px-4 py-2.5"
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="font-semibold text-xs capitalize text-slate-800 w-24">
+                      <div className="flex items-center gap-4">
+                        <span className="w-24 text-xs font-medium capitalize text-[#191b1a]">
                           {s.day_of_week}
                         </span>
-                        <span className="text-xs text-slate-600 font-mono">
-                          {formatTime(s.start_time)} - {formatTime(s.end_time)}
+                        <span className="font-mono text-xs tabular-nums text-[#525450]">
+                          {formatTime(s.start_time)} – {formatTime(s.end_time)}
                         </span>
                       </div>
                       <button
+                        type="button"
                         onClick={() => handleDeleteShift(s.id)}
-                        className="text-slate-400 hover:text-rose-600 transition p-1"
+                        aria-label={`Remove ${s.day_of_week} shift`}
+                        className="rounded-md p-1 text-[#6e706a] transition-colors duration-150 hover:bg-[#fef2f2] hover:text-[#b91c1c]"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                       </button>
                     </div>
                   ))

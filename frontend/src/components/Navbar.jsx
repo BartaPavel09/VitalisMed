@@ -1,6 +1,27 @@
-import { Link, useNavigate } from 'react-router-dom'
-import { Activity, LogOut, User as UserIcon } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { LogOut, Menu, User as UserIcon, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { AsclepiusIcon } from './MedicalIcons'
+
+const ROLE_LINKS = {
+  patient: [
+    { to: '/patient/dashboard', label: 'Overview' },
+    { to: '/patient/appointments', label: 'Appointments' },
+    { to: '/patient/triage', label: 'Symptom triage' },
+    { to: '/patient/book', label: 'Book appointment' }
+  ],
+  doctor: [
+    { to: '/doctor/dashboard', label: 'Overview' },
+    { to: '/doctor/appointments', label: 'Appointments' }
+  ],
+  admin: [
+    { to: '/admin/dashboard', label: 'Overview' },
+    { to: '/admin/doctors', label: 'Doctors' },
+    { to: '/admin/specialties', label: 'Specialties' },
+    { to: '/admin/vacations', label: 'Vacation requests' }
+  ]
+}
 
 /**
  * Top application navigation bar with role-based links and session actions.
@@ -10,74 +31,170 @@ import { useAuth } from '../context/AuthContext'
 export default function Navbar() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const navLinks = user ? ROLE_LINKS[user.role] || [] : []
 
   const handleLogout = () => {
+    setMobileMenuOpen(false)
     logout()
     navigate('/login')
   }
 
-  const roleBadgeColor = {
-    admin: 'bg-purple-100 text-purple-700 border-purple-200',
-    doctor: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    patient: 'bg-blue-100 text-blue-700 border-blue-200'
-  }
-
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link to="/" className="flex items-center gap-2.5 font-bold text-xl tracking-tight text-slate-900">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-500/20">
-            <Activity className="h-6 w-6" />
-          </span>
-          <span>
-            Vitalis<span className="text-blue-600">Med</span>
-          </span>
-        </Link>
+    <header className="sticky top-0 z-40 border-b border-[#e4e0d8] bg-[#f7f5f0]/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-8">
+          <Link
+            to={user ? '/dashboard' : '/'}
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.015em] text-[#191b1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/30 rounded-md"
+          >
+            <AsclepiusIcon className="h-5 w-5 text-[#1d4ed8]" />
+            <span>VitalisMed</span>
+          </Link>
 
-        <nav className="flex items-center gap-6">
+          {navLinks.length > 0 && (
+            <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
+              {navLinks.map((item) => {
+                const isActive = location.pathname === item.to
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/30 ${
+                      isActive
+                        ? 'bg-[#efece5] text-[#191b1a]'
+                        : 'text-[#525450] hover:bg-[#efece5]/70 hover:text-[#191b1a]'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                )
+              })}
+            </nav>
+          )}
+        </div>
+
+        <div className="hidden md:flex items-center gap-3">
           {user ? (
-            <div className="flex items-center gap-4">
+            <>
               <Link
                 to="/profile"
-                className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 transition hover:border-blue-300 hover:bg-blue-50/50"
+                className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/30 ${
+                  location.pathname === '/profile'
+                    ? 'bg-[#efece5] text-[#191b1a]'
+                    : 'text-[#525450] hover:bg-[#efece5]/70 hover:text-[#191b1a]'
+                }`}
               >
-                <UserIcon className="h-4 w-4 text-slate-500" />
-                <span className="text-sm font-medium text-slate-800">{user.full_name}</span>
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-xs font-semibold capitalize ${
-                    roleBadgeColor[user.role] || 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {user.role}
-                </span>
+                <UserIcon className="h-4 w-4 text-[#6e706a]" strokeWidth={1.5} />
+                <span className="font-medium text-[#191b1a]">{user.full_name}</span>
               </Link>
 
               <button
+                type="button"
                 onClick={handleLogout}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                aria-label="Sign out"
+                title="Sign out"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e4e0d8] bg-white text-[#525450] transition-colors duration-150 hover:border-[#d5d0c5] hover:text-[#191b1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/30"
               >
-                <LogOut className="h-4 w-4" />
-                <span>Logout</span>
+                <LogOut className="h-4 w-4" strokeWidth={1.5} />
               </button>
-            </div>
+            </>
           ) : (
-            <div className="flex items-center gap-3">
+            <>
               <Link
                 to="/login"
-                className="rounded-lg px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                className="px-3 py-2 text-sm font-medium text-[#525450] transition-colors duration-150 hover:text-[#191b1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/30 rounded-lg"
               >
-                Sign In
+                Sign in
               </Link>
               <Link
                 to="/register"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-blue-500/20 transition hover:bg-blue-700"
+                className="inline-flex h-9 items-center rounded-lg bg-[#1d4ed8] px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f7f5f0]"
               >
-                Create Account
+                Create account
+              </Link>
+            </>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen((prev) => !prev)}
+          aria-label="Toggle navigation menu"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e4e0d8] bg-white text-[#525450] transition-colors duration-150 hover:text-[#191b1a] md:hidden"
+        >
+          {mobileMenuOpen ? (
+            <X className="h-4 w-4" strokeWidth={1.5} />
+          ) : (
+            <Menu className="h-4 w-4" strokeWidth={1.5} />
+          )}
+        </button>
+      </div>
+
+      {mobileMenuOpen && (
+        <div className="border-t border-[#e4e0d8] bg-[#f7f5f0] px-4 py-4 md:hidden">
+          {user ? (
+            <div className="space-y-1">
+              {navLinks.map((item) => {
+                const isActive = location.pathname === item.to
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`block rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+                      isActive
+                        ? 'bg-[#efece5] text-[#191b1a]'
+                        : 'text-[#525450] hover:bg-[#efece5]/70 hover:text-[#191b1a]'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                )
+              })}
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#e4e0d8] pt-3">
+                <Link
+                  to="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-[#191b1a] hover:bg-[#efece5]/70"
+                >
+                  <UserIcon className="h-4 w-4 text-[#6e706a]" strokeWidth={1.5} />
+                  <span>{user.full_name}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e4e0d8] bg-white text-[#525450] hover:border-[#d5d0c5] hover:text-[#191b1a]"
+                >
+                  <LogOut className="h-4 w-4" strokeWidth={1.5} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <Link
+                to="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg border border-[#e4e0d8] bg-white px-4 py-2.5 text-center text-sm font-medium text-[#191b1a]"
+              >
+                Sign in
+              </Link>
+              <Link
+                to="/register"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg bg-[#1d4ed8] px-4 py-2.5 text-center text-sm font-medium text-white"
+              >
+                Create account
               </Link>
             </div>
           )}
-        </nav>
-      </div>
+        </div>
+      )}
     </header>
   )
 }

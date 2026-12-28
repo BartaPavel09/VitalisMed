@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = None
     SMTP_PASSWORD: str | None = None
     SMTP_FROM_EMAIL: str = "noreply@vitalismed.local"
+    CLINIC_TIMEZONE: str = "Europe/Bucharest"
+    NLP_TRIAGE_MODEL: str = "MoritzLaurer/ModernBERT-large-zeroshot-v2.0"
 
     model_config = SettingsConfigDict(
         env_file=".env",

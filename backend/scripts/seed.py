@@ -63,7 +63,7 @@ def seed_admin_user(db: Session) -> None:
 
 def seed_specialties(db: Session) -> None:
     """
-    Ensure core clinical medical specialties exist in the database.
+    Ensure core medical specialties exist in the database.
 
     @param db: Database session instance.
     @return: None

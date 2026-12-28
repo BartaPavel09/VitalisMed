@@ -36,8 +36,8 @@ export function formatTime(value) {
  */
 export function formatDateTime(value) {
   if (!value) return '—'
-  return new Date(value).toLocaleString(undefined, {
-    dateStyle: 'short',
+  return new Date(value).toLocaleString([], {
+    dateStyle: 'medium',
     timeStyle: 'short'
   })
 }

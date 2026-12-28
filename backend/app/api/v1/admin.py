@@ -124,7 +124,7 @@ def get_doctors(db: Session = Depends(get_db)) -> list[dict]:
 @router.post("/doctors", response_model=DoctorResponse, status_code=status.HTTP_201_CREATED)
 def create_doctor(doctor_in: DoctorCreate, db: Session = Depends(get_db)) -> dict:
     """
-    Register a new doctor account, profile, and clinical specialty assignment.
+    Register a new doctor account, profile, and medical specialty assignment.
 
     @param doctor_in: Doctor creation payload.
     @param db: Database session dependency.
@@ -193,7 +193,7 @@ def update_doctor(
     db: Session = Depends(get_db)
 ) -> dict:
     """
-    Update clinical doctor credentials, specialty, or profile details.
+    Update doctor credentials, specialty, or profile details.
 
     @param doctor_id: Target Doctor identifier.
     @param doctor_update: Fields to update.
@@ -364,7 +364,7 @@ def create_shift(shift_in: ShiftCreate, db: Session = Depends(get_db)) -> Doctor
                     rest_hours = round(rest_minutes / 60.0, 1)
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Insufficient rest period ({rest_hours}h). Clinical labor norms require at least 24 consecutive hours of rest following a shift of 12 hours or more."
+                        detail=f"Insufficient rest period ({rest_hours}h). Medical labor norms require at least 24 consecutive hours of rest following a shift of 12 hours or more."
                     )
             else:
                 rest_minutes = (1440 - s_end_min) + new_start_min
@@ -372,7 +372,7 @@ def create_shift(shift_in: ShiftCreate, db: Session = Depends(get_db)) -> Doctor
                     rest_hours = round(rest_minutes / 60.0, 1)
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Insufficient daily rest period ({rest_hours}h). Clinical labor norms require at least 12 consecutive hours of rest between shifts."
+                        detail=f"Insufficient daily rest period ({rest_hours}h). Medical labor norms require at least 12 consecutive hours of rest between shifts."
                     )
 
         if (new_day_idx + 1) % 7 == s_day_idx:
@@ -382,7 +382,7 @@ def create_shift(shift_in: ShiftCreate, db: Session = Depends(get_db)) -> Doctor
                     rest_hours = round(rest_minutes / 60.0, 1)
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Insufficient rest period ({rest_hours}h). Clinical labor norms require at least 24 consecutive hours of rest following a shift of 12 hours or more."
+                        detail=f"Insufficient rest period ({rest_hours}h). Medical labor norms require at least 24 consecutive hours of rest following a shift of 12 hours or more."
                     )
             else:
                 rest_minutes = (1440 - new_end_min) + s_start_min
@@ -390,7 +390,7 @@ def create_shift(shift_in: ShiftCreate, db: Session = Depends(get_db)) -> Doctor
                     rest_hours = round(rest_minutes / 60.0, 1)
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Insufficient daily rest period ({rest_hours}h). Clinical labor norms require at least 12 consecutive hours of rest between shifts."
+                        detail=f"Insufficient daily rest period ({rest_hours}h). Medical labor norms require at least 12 consecutive hours of rest between shifts."
                     )
 
     shift = DoctorShift(

@@ -1,8 +1,21 @@
 import { useState, useEffect } from 'react'
-import { Calendar, Clock, Star, AlertCircle, Plus, Send, CheckCircle2, XCircle, ArrowRight } from 'lucide-react'
+import { AlertCircle, ArrowRight, Plus, Send, Star, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import client from '../../api/client'
-import { formatDate, formatTime } from '../../utils/dateFormat'
+import { formatDate, formatDateTime, formatTime } from '../../utils/dateFormat'
+import { extractApiError } from '../../utils/apiError'
+
+const VACATION_DOT = {
+  pending: 'bg-[#b45309]',
+  approved: 'bg-[#047857]',
+  rejected: 'bg-[#b91c1c]'
+}
+
+const APPOINTMENT_DOT = {
+  scheduled: 'bg-[#1d4ed8]',
+  completed: 'bg-[#047857]',
+  cancelled: 'bg-[#9ca3af]'
+}
 
 /**
  * Doctor personal dashboard displaying aggregate rating, weekly shifts, vacation requests, and recent appointments.
@@ -24,11 +37,35 @@ export default function DoctorDashboard() {
   })
 
   useEffect(() => {
-    fetchDashboardData()
+    let active = true
+    async function loadInitialDashboard() {
+      try {
+        const [profileRes, shiftsRes, vacationsRes, apptsRes] = await Promise.all([
+          client.get('/doctor/profile'),
+          client.get('/doctor/shifts'),
+          client.get('/doctor/vacations'),
+          client.get('/doctor/appointments')
+        ])
+        if (!active) return
+        setProfile(profileRes.data)
+        setShifts(shiftsRes.data)
+        setVacations(vacationsRes.data)
+        setAppointments(apptsRes.data.slice(0, 5))
+      } catch {
+        if (!active) return
+        setError('Failed to load doctor practice data.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadInitialDashboard()
+    return () => {
+      active = false
+    }
   }, [])
 
   const fetchDashboardData = async () => {
-    setLoading(true)
     setError('')
     try {
       const [profileRes, shiftsRes, vacationsRes, apptsRes] = await Promise.all([
@@ -61,63 +98,50 @@ export default function DoctorDashboard() {
       setVacationForm({ startDate: '', endDate: '', reason: '' })
       fetchDashboardData()
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to submit vacation request.')
+      setError(extractApiError(err, 'Failed to submit vacation request.'))
     }
-  }
-
-  const vacationStatusBadge = {
-    pending: 'bg-amber-50 text-amber-700 border-amber-200',
-    approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    rejected: 'bg-rose-50 text-rose-700 border-rose-200'
-  }
-
-  const appointmentStatusBadge = {
-    scheduled: 'bg-blue-50 text-blue-700 border-blue-200',
-    completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    cancelled: 'bg-slate-100 text-slate-600 border-slate-200'
   }
 
   if (loading) {
     return (
-      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-slate-50">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-emerald-600 border-t-transparent"></div>
+      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#f7f5f0]">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#e4e0d8] border-t-[#1d4ed8]"></div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-50 py-10">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Header with Personal Rating */}
-        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#f7f5f0] py-8 sm:py-10">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-6 rounded-2xl border border-[#e4e0d8] bg-white p-6 shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="flex items-center gap-3">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-[#191b1a]">
                   {profile?.full_name}
                 </h1>
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-xs font-semibold text-emerald-700">
-                  {profile?.specialty_name || 'Specialist'}
+                <span className="rounded-md bg-[#efece5] px-2.5 py-0.5 text-xs font-medium text-[#525450]">
+                  {profile?.specialty_name || 'Doctor'}
                 </span>
               </div>
-              <p className="mt-1 text-sm text-slate-500">
-                Medical License: <span className="font-mono text-slate-700">{profile?.license_number}</span>
+              <p className="mt-1.5 text-sm text-[#525450]">
+                Medical license{' '}
+                <span className="font-mono text-xs tabular-nums text-[#191b1a]">
+                  {profile?.license_number}
+                </span>
               </p>
             </div>
 
-            {/* Personal Rating Card */}
-            <div className="flex items-center gap-4 rounded-xl border border-slate-100 bg-slate-50/80 p-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
-                <Star className="h-6 w-6 fill-amber-400 stroke-amber-500" />
-              </div>
+            <div className="flex items-center gap-4 rounded-xl border border-[#e4e0d8] bg-[#f7f5f0] px-4 py-3">
+              <Star className="h-5 w-5 fill-[#b45309] text-[#b45309]" strokeWidth={1.5} />
               <div>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-2xl font-extrabold text-slate-900">
-                    {profile?.average_rating > 0 ? profile.average_rating.toFixed(1) : 'N/A'}
+                <div className="flex items-baseline gap-1 font-mono tabular-nums">
+                  <span className="text-2xl font-medium text-[#191b1a]">
+                    {profile?.average_rating > 0 ? profile.average_rating.toFixed(1) : '—'}
                   </span>
-                  <span className="text-xs text-slate-400">/ 5.0</span>
+                  <span className="text-xs text-[#6e706a]">/ 5.0</span>
                 </div>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#6e706a]">
                   {profile?.total_ratings} patient {profile?.total_ratings === 1 ? 'review' : 'reviews'}
                 </p>
               </div>
@@ -126,55 +150,52 @@ export default function DoctorDashboard() {
         </div>
 
         {error && (
-          <div className="mb-6 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            <AlertCircle className="h-5 w-5 shrink-0" />
+          <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-4 text-sm text-[#b91c1c]">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{error}</span>
           </div>
         )}
 
-        {/* Recent Appointments Section */}
-        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-            <div className="flex items-center gap-2.5">
-              <Calendar className="h-5 w-5 text-emerald-600" />
-              <h2 className="font-bold text-slate-900">Upcoming Appointments</h2>
-            </div>
+        <div className="mb-6 rounded-2xl border border-[#e4e0d8] bg-white p-6 shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e4e0d8] pb-4">
+            <h2 className="text-base font-medium text-[#191b1a]">Recent appointments</h2>
             <Link
               to="/doctor/appointments"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20 transition hover:bg-emerald-700"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1d4ed8] px-3.5 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98]"
             >
-              Manage Appointments <ArrowRight className="h-3.5 w-3.5" />
+              <span>Manage appointments</span>
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
             </Link>
           </div>
 
-          <div className="mt-4 divide-y divide-slate-100">
+          <div className="mt-2 divide-y divide-[#e4e0d8]">
             {appointments.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-500">
-                No scheduled appointments. When patients book appointments, they will appear here.
+              <p className="py-8 text-center text-sm text-[#525450]">
+                No scheduled appointments yet. Patient appointments will appear here.
               </p>
             ) : (
               appointments.map((a) => (
                 <Link
                   key={a.id}
                   to="/doctor/appointments"
-                  className="flex items-center justify-between py-3 hover:bg-slate-50/70 px-2 rounded-lg transition"
+                  className="-mx-2 flex items-center justify-between gap-4 rounded-lg px-2 py-3 transition-colors duration-150 hover:bg-[#f7f5f0]"
                 >
-                  <div>
-                    <div className="font-semibold text-sm text-slate-900">{a.patient_name}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      {new Date(a.appointment_date).toLocaleString([], {
-                        dateStyle: 'medium',
-                        timeStyle: 'short'
-                      })}
-                      {a.symptoms && ` • Symptoms: ${a.symptoms}`}
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-[#191b1a]">{a.patient_name}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[#525450]">
+                      <span className="font-mono tabular-nums text-[#6e706a]">
+                        {formatDateTime(a.appointment_date)}
+                      </span>
+                      {a.symptoms && <span className="truncate">· {a.symptoms}</span>}
                     </div>
                   </div>
-                  <span
-                    className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${
-                      appointmentStatusBadge[a.status] || 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {a.status}
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium capitalize text-[#191b1a]">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        APPOINTMENT_DOT[a.status] || 'bg-[#9ca3af]'
+                      }`}
+                    />
+                    <span>{a.status}</span>
                   </span>
                 </Link>
               ))
@@ -182,30 +203,26 @@ export default function DoctorDashboard() {
           </div>
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-2">
-          {/* Assigned Weekly Shifts */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <Clock className="h-5 w-5 text-emerald-600" />
-                <h2 className="font-bold text-slate-900">Weekly Shifts</h2>
-              </div>
-              <span className="text-xs text-slate-500">Recurring Schedule</span>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-[#e4e0d8] bg-white p-6 shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
+            <div className="flex items-center justify-between border-b border-[#e4e0d8] pb-4">
+              <h2 className="text-base font-medium text-[#191b1a]">Weekly shifts</h2>
+              <span className="text-xs text-[#6e706a]">Recurring schedule</span>
             </div>
 
-            <div className="mt-4 divide-y divide-slate-100">
+            <div className="mt-2 divide-y divide-[#e4e0d8]">
               {shifts.length === 0 ? (
-                <p className="py-8 text-center text-sm text-slate-500">
-                  No shifts scheduled. Contact administration to assign weekly clinical hours.
+                <p className="py-8 text-center text-sm text-[#525450]">
+                  No shifts scheduled. Contact administration to assign weekly medical shift hours.
                 </p>
               ) : (
                 shifts.map((s) => (
                   <div key={s.id} className="flex items-center justify-between py-3">
-                    <span className="font-semibold text-sm capitalize text-slate-800">
+                    <span className="text-sm font-medium capitalize text-[#191b1a]">
                       {s.day_of_week}
                     </span>
-                    <span className="font-mono text-xs rounded-md bg-slate-100 px-2.5 py-1 text-slate-700">
-                      {formatTime(s.start_time)} - {formatTime(s.end_time)}
+                    <span className="rounded-md bg-[#f7f5f0] px-2.5 py-1 font-mono text-xs tabular-nums text-[#525450]">
+                      {formatTime(s.start_time)} – {formatTime(s.end_time)}
                     </span>
                   </div>
                 ))
@@ -213,46 +230,42 @@ export default function DoctorDashboard() {
             </div>
           </div>
 
-          {/* Vacation Requests */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <Calendar className="h-5 w-5 text-blue-600" />
-                <h2 className="font-bold text-slate-900">Vacation Requests</h2>
-              </div>
+          <div className="rounded-2xl border border-[#e4e0d8] bg-white p-6 shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
+            <div className="flex items-center justify-between border-b border-[#e4e0d8] pb-4">
+              <h2 className="text-base font-medium text-[#191b1a]">Vacation requests</h2>
               <button
+                type="button"
                 onClick={() => setShowVacationModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e4e0d8] bg-white px-3 text-xs font-medium text-[#191b1a] transition-colors duration-150 hover:bg-[#efece5]/70"
               >
-                <Plus className="h-3.5 w-3.5" />
-                Request Vacation
+                <Plus className="h-3.5 w-3.5 text-[#525450]" strokeWidth={1.5} />
+                <span>Request vacation</span>
               </button>
             </div>
 
-            <div className="mt-4 divide-y divide-slate-100 max-h-80 overflow-y-auto">
+            <div className="mt-2 max-h-80 divide-y divide-[#e4e0d8] overflow-y-auto">
               {vacations.length === 0 ? (
-                <p className="py-8 text-center text-sm text-slate-500">
+                <p className="py-8 text-center text-sm text-[#525450]">
                   No vacation requests submitted yet.
                 </p>
               ) : (
                 vacations.map((v) => (
-                  <div key={v.id} className="py-3 flex items-start justify-between gap-4">
+                  <div key={v.id} className="flex items-start justify-between gap-4 py-3">
                     <div>
-                      <div className="text-sm font-semibold text-slate-800">
-                        {formatDate(v.start_date)} → {formatDate(v.end_date)}
+                      <div className="font-mono text-xs font-medium tabular-nums text-[#191b1a]">
+                        {formatDate(v.start_date)} – {formatDate(v.end_date)}
                       </div>
                       {v.reason && (
-                        <p className="mt-0.5 text-xs text-slate-500">{v.reason}</p>
+                        <p className="mt-1 text-xs text-[#525450]">{v.reason}</p>
                       )}
                     </div>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${
-                        vacationStatusBadge[v.status] || 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {v.status === 'approved' && <CheckCircle2 className="h-3 w-3" />}
-                      {v.status === 'rejected' && <XCircle className="h-3 w-3" />}
-                      {v.status}
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium capitalize text-[#191b1a]">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          VACATION_DOT[v.status] || 'bg-[#9ca3af]'
+                        }`}
+                      />
+                      <span>{v.status}</span>
                     </span>
                   </div>
                 ))
@@ -261,46 +274,61 @@ export default function DoctorDashboard() {
           </div>
         </div>
 
-        {/* Modal: New Vacation Request */}
         {showVacationModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-            <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-              <h3 className="text-lg font-bold text-slate-900 pb-3 border-b border-slate-100">
-                Submit Vacation Request
-              </h3>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#191b1a]/35 backdrop-blur-[2px] p-4">
+            <div className="w-full max-w-md rounded-2xl border border-[#e4e0d8] bg-white p-6 shadow-[0_12px_32px_rgba(25,27,26,0.12)]">
+              <div className="flex items-center justify-between border-b border-[#e4e0d8] pb-4">
+                <h3 className="text-lg font-medium text-[#191b1a]">Submit vacation request</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowVacationModal(false)}
+                  className="rounded-lg p-1.5 text-[#6e706a] transition-colors duration-150 hover:bg-[#efece5] hover:text-[#191b1a]"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.5} />
+                </button>
+              </div>
 
-              <form onSubmit={handleVacationSubmit} className="mt-4 space-y-4">
+              <form onSubmit={handleVacationSubmit} className="mt-5 space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Start Date</label>
+                    <label htmlFor="vac-start" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                      Start date
+                    </label>
                     <input
+                      id="vac-start"
                       type="date"
                       required
                       value={vacationForm.startDate}
                       onChange={(e) => setVacationForm({ ...vacationForm, startDate: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                      className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">End Date</label>
+                    <label htmlFor="vac-end" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                      End date
+                    </label>
                     <input
+                      id="vac-end"
                       type="date"
                       required
                       value={vacationForm.endDate}
                       onChange={(e) => setVacationForm({ ...vacationForm, endDate: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                      className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Reason (Optional)</label>
+                  <label htmlFor="vac-reason" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                    Reason (optional)
+                  </label>
                   <textarea
+                    id="vac-reason"
                     rows="3"
                     value={vacationForm.reason}
                     onChange={(e) => setVacationForm({ ...vacationForm, reason: e.target.value })}
-                    placeholder="Annual rest, academic conference attendance..."
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    placeholder="Annual rest or medical conference attendance"
+                    className="w-full rounded-lg border border-[#e4e0d8] bg-white p-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
                   ></textarea>
                 </div>
 
@@ -308,16 +336,16 @@ export default function DoctorDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowVacationModal(false)}
-                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    className="h-9 rounded-lg border border-[#e4e0d8] bg-white px-4 text-xs font-medium text-[#525450] transition-colors duration-150 hover:bg-[#efece5]/70 hover:text-[#191b1a]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 shadow-sm shadow-emerald-500/20"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1d4ed8] px-4 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98]"
                   >
-                    <Send className="h-4 w-4" />
-                    Submit Request
+                    <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Submit request</span>
                   </button>
                 </div>
               </form>

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Activity, Lock, Mail, User, Phone, AlertCircle } from 'lucide-react'
+import { AlertCircle, Lock, Mail, Phone, User } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { AsclepiusIcon } from '../../components/MedicalIcons'
+import { extractApiError, sanitizePhoneInput } from '../../utils/apiError'
 
 /**
  * Patient registration form component.
@@ -23,7 +25,11 @@ export default function RegisterPage() {
   const navigate = useNavigate()
 
   const handleChange = (e) => {
-    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }))
+    const { name, value } = e.target
+    setFormData((prev) => ({
+      ...prev,
+      [name]: name === 'phone' ? sanitizePhoneInput(value) : value
+    }))
   }
 
   const handleSubmit = async (e) => {
@@ -53,134 +59,155 @@ export default function RegisterPage() {
       await login(formData.email, formData.password)
       navigate('/dashboard')
     } catch (err) {
-      const message = err.response?.data?.detail || 'Registration failed. Please review inputs.'
-      setError(message)
+      setError(extractApiError(err, 'Registration failed. Please review inputs.'))
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-            <Activity className="h-7 w-7" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Create Patient Account</h1>
-          <p className="mt-1.5 text-sm text-slate-500">Register with VitalisMed to book appointments and triage symptoms</p>
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#f7f5f0] px-4 py-12">
+      <div className="w-full max-w-md rounded-2xl border border-[#e4e0d8] bg-white p-6 sm:p-8 shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
+        <div className="mb-6">
+          <AsclepiusIcon className="h-6 w-6 text-[#1d4ed8]" />
+          <h1 className="mt-4 text-2xl font-medium tracking-[-0.02em] text-[#191b1a]">
+            Create patient account
+          </h1>
+          <p className="mt-1 text-sm text-[#525450]">
+            Register to schedule medical appointments and triage symptoms
+          </p>
         </div>
 
         {error && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+          <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3.5 text-sm text-[#b91c1c]">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Full name</label>
+            <label htmlFor="reg-name" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+              Full name
+            </label>
             <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                <User className="h-5 w-5" />
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6e706a]">
+                <User className="h-4 w-4" strokeWidth={1.5} />
               </div>
               <input
+                id="reg-name"
                 type="text"
                 name="fullName"
                 required
                 value={formData.fullName}
                 onChange={handleChange}
                 placeholder="Jane Doe"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-100"
+                className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white pl-9 pr-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Email address</label>
+            <label htmlFor="reg-email" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+              Email address
+            </label>
             <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                <Mail className="h-5 w-5" />
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6e706a]">
+                <Mail className="h-4 w-4" strokeWidth={1.5} />
               </div>
               <input
+                id="reg-email"
                 type="email"
                 name="email"
                 required
                 value={formData.email}
                 onChange={handleChange}
                 placeholder="name@example.com"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-100"
+                className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white pl-9 pr-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Phone number (optional)</label>
+            <label htmlFor="reg-phone" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+              Phone number (optional)
+            </label>
             <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                <Phone className="h-5 w-5" />
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6e706a]">
+                <Phone className="h-4 w-4" strokeWidth={1.5} />
               </div>
               <input
+                id="reg-phone"
                 type="tel"
                 name="phone"
+                inputMode="tel"
+                pattern="^\+?[\d\s\-()]{7,20}$"
+                title="Enter 7-15 digits (e.g. +40 700 000 000)"
                 value={formData.phone}
                 onChange={handleChange}
                 placeholder="+40 700 000 000"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-100"
+                className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white pl-9 pr-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
               />
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Password</label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                <Lock className="h-5 w-5" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="reg-password" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                Password
+              </label>
+              <div className="relative">
+                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6e706a]">
+                  <Lock className="h-4 w-4" strokeWidth={1.5} />
+                </div>
+                <input
+                  id="reg-password"
+                  type="password"
+                  name="password"
+                  required
+                  value={formData.password}
+                  onChange={handleChange}
+                  placeholder="Min. 6 characters"
+                  className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white pl-9 pr-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                />
               </div>
-              <input
-                type="password"
-                name="password"
-                required
-                value={formData.password}
-                onChange={handleChange}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-100"
-              />
             </div>
-          </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                <Lock className="h-5 w-5" />
+            <div>
+              <label htmlFor="reg-confirm" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                Confirm password
+              </label>
+              <div className="relative">
+                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6e706a]">
+                  <Lock className="h-4 w-4" strokeWidth={1.5} />
+                </div>
+                <input
+                  id="reg-confirm"
+                  type="password"
+                  name="confirmPassword"
+                  required
+                  value={formData.confirmPassword}
+                  onChange={handleChange}
+                  placeholder="Repeat password"
+                  className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white pl-9 pr-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                />
               </div>
-              <input
-                type="password"
-                name="confirmPassword"
-                required
-                value={formData.confirmPassword}
-                onChange={handleChange}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-100"
-              />
             </div>
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-500/20 transition hover:bg-blue-700 disabled:opacity-60"
+            className="mt-2 h-10 w-full rounded-lg bg-[#1d4ed8] text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 focus-visible:ring-offset-2"
           >
-            {submitting ? 'Creating account...' : 'Create Account'}
+            {submitting ? 'Creating account...' : 'Create account'}
           </button>
         </form>
 
-        <p className="mt-8 text-center text-sm text-slate-500">
+        <p className="mt-6 border-t border-[#e4e0d8] pt-5 text-sm text-[#525450]">
           Already registered?{' '}
-          <Link to="/login" className="font-semibold text-blue-600 hover:text-blue-700">
-            Sign in here
+          <Link to="/login" className="font-medium text-[#1e40af] hover:text-[#1d4ed8]">
+            Sign in
           </Link>
         </p>
       </div>
