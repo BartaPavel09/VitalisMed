@@ -62,5 +62,7 @@ class DoctorAppointmentResponse(BaseModel):
     triage_urgency: TriageUrgency | None = None
     created_at: datetime
     has_prescription: bool
+    diagnosis: str | None = None
+    medication_instructions: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

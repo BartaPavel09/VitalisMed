@@ -228,13 +228,13 @@ def update_doctor(
             )
         doctor.specialty_id = specialty.id
 
-    if doctor_update.bio is not None:
-        doctor.bio = doctor_update.bio
+    if doctor_update.bio is not None or "bio" in doctor_update.model_fields_set:
+        doctor.bio = doctor_update.bio.strip() if doctor_update.bio else None
 
     if doctor_update.full_name is not None:
         doctor.user.full_name = doctor_update.full_name
 
-    if doctor_update.phone_number is not None:
+    if doctor_update.phone_number is not None or "phone_number" in doctor_update.model_fields_set:
         doctor.user.phone_number = doctor_update.phone_number
 
     db.commit()

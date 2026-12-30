@@ -71,6 +71,9 @@ class PatientAppointmentResponse(BaseModel):
     has_prescription: bool
     diagnosis: str | None = None
     medication_instructions: str | None = None
+    ocr_engine_used: str | None = None
+    has_watermarked_image: bool = False
+    medication_schedule: list[dict] = Field(default_factory=list)
     has_rating: bool = False
     rating_score: int | None = None
     rating_comment: str | None = None

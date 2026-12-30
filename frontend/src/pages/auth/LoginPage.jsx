@@ -35,20 +35,20 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-[#f7f5f0] px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-[#e4e0d8] bg-white p-6 sm:p-8 shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-page px-4 py-12">
+      <div className="card w-full max-w-md p-6 sm:p-8">
         <div className="mb-6">
-          <AsclepiusIcon className="h-6 w-6 text-[#1d4ed8]" />
-          <h1 className="mt-4 text-2xl font-medium tracking-[-0.02em] text-[#191b1a]">
-            Sign in to VitalisMed
+          <AsclepiusIcon className="h-6 w-6 text-primary" />
+          <h1 className="mt-4 text-2xl font-medium tracking-[-0.02em] text-ink">
+            Login to VitalisMed
           </h1>
-          <p className="mt-1 text-sm text-[#525450]">
+          <p className="mt-1 text-sm text-ink-secondary">
             Access your appointments, medical history, and prescriptions
           </p>
         </div>
 
         {error && (
-          <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3.5 text-sm text-[#b91c1c]">
+          <div className="alert-error mb-6">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{error}</span>
           </div>
@@ -56,11 +56,11 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="login-email" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+            <label htmlFor="login-email" className="mb-1.5 block text-sm font-medium text-ink">
               Email address
             </label>
             <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6e706a]">
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-ink-muted">
                 <Mail className="h-4 w-4" strokeWidth={1.5} />
               </div>
               <input
@@ -70,17 +70,17 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white pl-9 pr-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                className="input-field pl-9"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="login-password" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+            <label htmlFor="login-password" className="mb-1.5 block text-sm font-medium text-ink">
               Password
             </label>
             <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6e706a]">
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-ink-muted">
                 <Lock className="h-4 w-4" strokeWidth={1.5} />
               </div>
               <input
@@ -90,7 +90,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password"
-                className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white pl-9 pr-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                className="input-field pl-9"
               />
             </div>
           </div>
@@ -98,16 +98,16 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-2 h-10 w-full rounded-lg bg-[#1d4ed8] text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 focus-visible:ring-offset-2"
+            className="btn-primary mt-2 w-full"
           >
-            {submitting ? 'Signing in...' : 'Sign in'}
+            {submitting ? 'Logging in...' : 'Login'}
           </button>
         </form>
 
-        <p className="mt-6 border-t border-[#e4e0d8] pt-5 text-sm text-[#525450]">
+        <p className="mt-6 border-t border-line pt-5 text-sm text-ink-secondary">
           New patient?{' '}
-          <Link to="/register" className="font-medium text-[#1e40af] hover:text-[#1d4ed8]">
-            Create patient account
+          <Link to="/register" className="font-medium text-primary-hover hover:text-primary">
+            Register
           </Link>
         </p>
       </div>

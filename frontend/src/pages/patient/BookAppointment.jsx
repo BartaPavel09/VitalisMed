@@ -162,7 +162,7 @@ export default function BookAppointment() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!appointmentTime) {
-      setError('Please select an available 30-minute appointment time slot.')
+      setError('Please select an available 30 minute appointment time slot.')
       return
     }
     setError('')
@@ -234,13 +234,13 @@ export default function BookAppointment() {
 
     const allShiftSlots = Array.from(slotSet).sort()
     if (allShiftSlots.length === 0) {
-      return { slots: [], statusMessage: 'No remaining 30-minute time slots available for this date.' }
+      return { slots: [], statusMessage: 'No remaining 30 minute time slots available for this date.' }
     }
 
     const bookedSet = new Set(bookedSlots)
     const freeSlots = allShiftSlots.filter((slot) => !bookedSet.has(slot))
     if (freeSlots.length === 0) {
-      return { slots: [], statusMessage: 'All 30-minute time slots are already reserved for this date.' }
+      return { slots: [], statusMessage: 'All 30 minute time slots are already reserved for this date.' }
     }
     return { slots: freeSlots, statusMessage: '' }
   }
@@ -248,35 +248,32 @@ export default function BookAppointment() {
   const { slots: availableSlots, statusMessage: slotStatusMessage } = getAvailableSlots()
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#f7f5f0] py-8 sm:py-10">
+    <div className="page-shell">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-        <Link
-          to="/patient/dashboard"
-          className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-[#525450] transition-colors duration-150 hover:text-[#191b1a]"
-        >
-          <ArrowLeft className="h-4 w-4 text-[#6e706a]" strokeWidth={1.5} />
+        <Link to="/patient/dashboard" className="back-link">
+          <ArrowLeft className="h-4 w-4 text-ink-muted" strokeWidth={1.5} />
           <span>Back to overview</span>
         </Link>
 
-        <div className="rounded-2xl border border-[#e4e0d8] bg-white p-6 sm:p-8 shadow-[0_1px_2px_rgba(25,27,26,0.04)]">
-          <div className="border-b border-[#e4e0d8] pb-5">
-            <h1 className="text-2xl font-medium tracking-[-0.02em] text-[#191b1a]">
+        <div className="card p-6 sm:p-8">
+          <div className="border-b border-line pb-5">
+            <h1 className="text-2xl font-medium tracking-[-0.02em] text-ink">
               Schedule medical appointment
             </h1>
-            <p className="mt-1 text-sm text-[#525450]">
-              Choose a medical specialty, select a doctor, and pick an open 30-minute slot within their active shifts
+            <p className="mt-1 text-sm text-ink-secondary">
+              Choose a medical specialty, select a doctor, and pick an open 30 minute slot within their active shifts
             </p>
           </div>
 
           {error && (
-            <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3.5 text-sm text-[#b91c1c]">
+            <div className="alert-error mt-6">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="mt-6 flex items-center gap-2.5 rounded-xl border border-[#7ecba9] bg-[#e6f6ef] p-3.5 text-sm text-[#047857]">
+            <div className="alert-success mt-6">
               <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
               <span>Appointment scheduled. Redirecting to appointments...</span>
             </div>
@@ -284,7 +281,7 @@ export default function BookAppointment() {
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-5">
             <div>
-              <label htmlFor="book-specialty" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+              <label htmlFor="book-specialty" className="mb-1.5 block text-sm font-medium text-ink">
                 Medical specialty
               </label>
               <div className="relative">
@@ -292,7 +289,7 @@ export default function BookAppointment() {
                   id="book-specialty"
                   value={selectedSpecialty}
                   onChange={handleSpecialtyChange}
-                  className="h-10 w-full appearance-none rounded-lg border border-[#e4e0d8] bg-white pl-3 pr-9 text-sm text-[#191b1a] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                  className="select-field"
                 >
                   <option value="">All medical specialties</option>
                   {specialties.map((s) => (
@@ -302,31 +299,34 @@ export default function BookAppointment() {
                   ))}
                 </select>
                 <ChevronDown
-                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6e706a]"
+                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
                   strokeWidth={1.5}
                 />
               </div>
               {triageUrgency ? (
-                <div className="mt-2 flex items-center justify-between rounded-lg border border-[#e4e0d8] bg-[#f7f5f0] px-3 py-2 text-xs text-[#525450]">
-                  <span className="inline-flex items-center gap-2">
-                    <Stethoscope className="h-3.5 w-3.5 text-[#1d4ed8]" strokeWidth={1.5} />
+                <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-page px-3 py-2 text-xs text-ink-secondary">
+                  <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="inline-flex items-center gap-2">
+                      <Stethoscope className="h-3.5 w-3.5 text-primary" strokeWidth={1.5} />
+                      <span>Pre-filled from symptom triage</span>
+                    </span>
                     <span>
-                      Pre-filled from symptom triage · Urgency:{' '}
-                      <span className="font-medium capitalize text-[#191b1a]">{triageUrgency}</span>
+                      Urgency:{' '}
+                      <span className="font-medium capitalize text-ink">{triageUrgency}</span>
                     </span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setTriageUrgency('')}
-                    className="font-medium text-[#1e40af] hover:text-[#1d4ed8]"
+                    className="font-medium text-primary-hover hover:text-primary"
                   >
                     Clear
                   </button>
                 </div>
               ) : (
-                <p className="mt-1.5 text-xs text-[#6e706a]">
+                <p className="mt-1.5 text-xs text-ink-muted">
                   Not sure which specialty matches your symptoms?{' '}
-                  <Link to="/patient/triage" className="font-medium text-[#1e40af] hover:text-[#1d4ed8]">
+                  <Link to="/patient/triage" className="font-medium text-primary-hover hover:text-primary">
                     Use symptom triage
                   </Link>
                 </p>
@@ -334,11 +334,11 @@ export default function BookAppointment() {
             </div>
 
             <div>
-              <label htmlFor="book-doctor" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+              <label htmlFor="book-doctor" className="mb-1.5 block text-sm font-medium text-ink">
                 Doctor
               </label>
               {loading ? (
-                <div className="py-3 text-xs text-[#6e706a]">Loading doctors...</div>
+                <div className="py-3 text-xs text-ink-muted">Loading doctors...</div>
               ) : (
                 <div className="relative">
                   <select
@@ -365,7 +365,7 @@ export default function BookAppointment() {
                         setLoadingSlots(false)
                       }
                     }}
-                    className="h-10 w-full appearance-none rounded-lg border border-[#e4e0d8] bg-white pl-3 pr-9 text-sm text-[#191b1a] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                    className="select-field"
                   >
                     <option value="">Select doctor</option>
                     {doctors.map((d) => (
@@ -375,7 +375,7 @@ export default function BookAppointment() {
                     ))}
                   </select>
                   <ChevronDown
-                    className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6e706a]"
+                    className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
                     strokeWidth={1.5}
                   />
                 </div>
@@ -383,21 +383,21 @@ export default function BookAppointment() {
             </div>
 
             {selectedDoctor && (
-              <div className="rounded-xl border border-[#e4e0d8] bg-[#f7f5f0] p-4">
-                <div className="mb-2.5 flex items-center gap-2 text-xs font-medium text-[#191b1a]">
-                  <Clock className="h-3.5 w-3.5 text-[#6e706a]" strokeWidth={1.5} />
+              <div className="panel-inset p-4">
+                <div className="mb-2.5 flex items-center gap-2 text-xs font-medium text-ink">
+                  <Clock className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.5} />
                   <span>Weekly shift hours</span>
                 </div>
                 {selectedDoctor.shifts.length === 0 ? (
-                  <p className="text-xs text-[#525450]">No recurring shifts assigned for this doctor.</p>
+                  <p className="text-xs text-ink-secondary">No recurring shifts assigned for this doctor.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {selectedDoctor.shifts.map((s) => (
                       <span
                         key={s.id}
-                        className="rounded-md border border-[#e4e0d8] bg-white px-2.5 py-1 font-mono text-xs tabular-nums text-[#525450]"
+                        className="rounded-md border border-line bg-surface px-2.5 py-1 font-mono text-xs tabular-nums text-ink-secondary"
                       >
-                        <span className="font-sans font-medium capitalize text-[#191b1a]">{s.day_of_week}</span>{' '}
+                        <span className="font-sans font-medium capitalize text-ink">{s.day_of_week}</span>{' '}
                         {formatTime(s.start_time)} – {formatTime(s.end_time)}
                       </span>
                     ))}
@@ -408,7 +408,7 @@ export default function BookAppointment() {
 
             <div className="space-y-4">
               <div>
-                <label htmlFor="book-date" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+                <label htmlFor="book-date" className="mb-1.5 block text-sm font-medium text-ink">
                   Appointment date
                 </label>
                 <input
@@ -429,25 +429,25 @@ export default function BookAppointment() {
                       setLoadingSlots(false)
                     }
                   }}
-                  className="h-10 w-full rounded-lg border border-[#e4e0d8] bg-white px-3 text-sm text-[#191b1a] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                  className="input-field"
                 />
               </div>
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-sm font-medium text-[#191b1a]">Available time slots</label>
-                  <span className="font-mono text-xs text-[#6e706a]">30-min intervals</span>
+                  <label className="text-sm font-medium text-ink">Available time slots</label>
+                  <span className="font-mono text-xs text-ink-muted">30-min intervals</span>
                 </div>
                 {!selectedDoctor || !appointmentDate ? (
-                  <div className="rounded-xl border border-dashed border-[#d5d0c5] bg-[#f7f5f0] p-4 text-xs text-[#6e706a]">
-                    Select a doctor and appointment date to view available 30-minute time slots.
+                  <div className="rounded-xl border border-dashed border-line-strong bg-page p-4 text-xs text-ink-muted">
+                    Select a doctor and appointment date to view available 30 minute time slots.
                   </div>
                 ) : loadingSlots ? (
-                  <div className="rounded-xl border border-[#e4e0d8] bg-[#f7f5f0] p-4 text-xs text-[#6e706a]">
+                  <div className="panel-inset p-4 text-xs text-ink-muted">
                     Checking available time slots...
                   </div>
                 ) : availableSlots.length === 0 ? (
-                  <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] p-4 text-xs text-[#92400e]">
+                  <div className="rounded-xl border border-warning-line bg-warning-soft p-4 text-xs text-warning-dark">
                     {slotStatusMessage}
                   </div>
                 ) : (
@@ -459,10 +459,10 @@ export default function BookAppointment() {
                           key={slot}
                           type="button"
                           onClick={() => setAppointmentTime(slot)}
-                          className={`h-9 rounded-lg border font-mono text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/30 ${
+                          className={`h-9 rounded-lg border font-mono text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
                             isSelected
-                              ? 'border-[#1d4ed8] bg-[#1d4ed8] text-white'
-                              : 'border-[#e4e0d8] bg-white text-[#191b1a] hover:border-[#1d4ed8] hover:bg-[#f7f5f0]'
+                              ? 'border-primary bg-primary text-white'
+                              : 'border-line bg-surface text-ink hover:border-primary hover:bg-page'
                           }`}
                         >
                           {formatTime(slot)}
@@ -475,7 +475,7 @@ export default function BookAppointment() {
             </div>
 
             <div>
-              <label htmlFor="book-symptoms" className="mb-1.5 block text-sm font-medium text-[#191b1a]">
+              <label htmlFor="book-symptoms" className="mb-1.5 block text-sm font-medium text-ink">
                 Symptoms or reason for appointment
               </label>
               <textarea
@@ -489,15 +489,15 @@ export default function BookAppointment() {
                     setTriageUrgency('')
                   }
                 }}
-                placeholder="Describe what you are experiencing (e.g. sharp headache, persistent cough for 4 days)"
-                className="w-full rounded-lg border border-[#e4e0d8] bg-white p-3 text-sm text-[#191b1a] placeholder:text-[#8c8e87] transition-colors duration-150 focus:border-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/20"
+                placeholder="Sharp headache or persistent cough for 4 days"
+                className="textarea-field"
               ></textarea>
             </div>
 
             <button
               type="submit"
               disabled={submitting || success}
-              className="h-10 w-full rounded-lg bg-[#1d4ed8] text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1e40af] active:scale-[0.98] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/40 focus-visible:ring-offset-2"
+              className="btn-primary w-full"
             >
               {submitting ? 'Scheduling...' : 'Confirm appointment'}
             </button>

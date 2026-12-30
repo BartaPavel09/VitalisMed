@@ -14,8 +14,8 @@ export default function ProtectedRoute({ children, allowedRoles = [] }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f5f0]">
-        <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#e4e0d8] border-t-[#1d4ed8]"></div>
+      <div className="flex min-h-screen items-center justify-center bg-page">
+        <div className="spinner"></div>
       </div>
     )
   }

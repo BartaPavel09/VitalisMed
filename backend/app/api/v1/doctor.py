@@ -1,7 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from app.core.database import get_db
 from app.api.deps import require_roles
@@ -157,9 +157,16 @@ def get_doctor_appointments(
     @return: List of appointment details with patient information.
     """
     doctor = _get_current_doctor(db, current_user)
-    appts = db.query(Appointment).filter(
-        Appointment.doctor_id == doctor.id
-    ).order_by(Appointment.appointment_date.desc()).all()
+    appts = (
+        db.query(Appointment)
+        .options(
+            joinedload(Appointment.patient),
+            joinedload(Appointment.prescription)
+        )
+        .filter(Appointment.doctor_id == doctor.id)
+        .order_by(Appointment.appointment_date.desc())
+        .all()
+    )
 
     results = []
     for a in appts:
@@ -174,7 +181,9 @@ def get_doctor_appointments(
             "symptoms": a.symptoms,
             "triage_urgency": a.triage_urgency,
             "created_at": a.created_at,
-            "has_prescription": a.prescription is not None
+            "has_prescription": a.prescription is not None,
+            "diagnosis": a.prescription.diagnosis if a.prescription else None,
+            "medication_instructions": a.prescription.medication_instructions if a.prescription else None
         })
     return results
 
@@ -304,6 +313,16 @@ def complete_appointment(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot complete appointment with status '{appt.status.value}'. Only scheduled appointments can be completed."
+        )
+
+    now = datetime.now(timezone.utc)
+    appt_time = appt.appointment_date
+    if appt_time.tzinfo is None:
+        appt_time = appt_time.replace(tzinfo=timezone.utc)
+    if now < appt_time:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An appointment can only be marked as completed once its scheduled start time has been reached"
         )
 
     appt.status = AppointmentStatus.COMPLETED

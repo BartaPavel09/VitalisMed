@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -118,14 +119,14 @@ def get_booked_slots(
     db: Session = Depends(get_db)
 ) -> list[str]:
     """
-    Retrieve unavailable 30-minute time slots for a doctor and the active patient on a given date.
+    Retrieve unavailable 30 minute time slots for a doctor and the active patient on a given date.
 
     @param doctor_id: Target doctor identifier.
     @param appointment_date: Target calendar date in YYYY-MM-DD format.
     @param tz_offset_minutes: Optional client timezone offset from Date.getTimezoneOffset() in minutes.
     @param current_user: Authenticated patient user.
     @param db: Database session dependency.
-    @return: Sorted list of occupied 30-minute slot start times in HH:MM format.
+    @return: Sorted list of occupied 30 minute slot start times in HH:MM format.
     """
     target_tz = (
         timezone(timedelta(minutes=-tz_offset_minutes))
@@ -179,9 +180,18 @@ def get_my_appointments(
     @param db: Database session dependency.
     @return: List of patient appointment records with cancellation eligibility.
     """
-    appts = db.query(Appointment).filter(
-        Appointment.patient_id == current_user.id
-    ).order_by(Appointment.appointment_date.desc()).all()
+    appts = (
+        db.query(Appointment)
+        .options(
+            joinedload(Appointment.doctor).joinedload(Doctor.user),
+            joinedload(Appointment.doctor).joinedload(Doctor.specialty),
+            joinedload(Appointment.prescription),
+            joinedload(Appointment.rating)
+        )
+        .filter(Appointment.patient_id == current_user.id)
+        .order_by(Appointment.appointment_date.desc())
+        .all()
+    )
 
     now = datetime.now(timezone.utc)
     results = []
@@ -199,6 +209,16 @@ def get_my_appointments(
         has_prescription = a.prescription is not None
         diagnosis = a.prescription.diagnosis if has_prescription else None
         medication_instructions = a.prescription.medication_instructions if has_prescription else None
+        ocr_engine_used = a.prescription.ocr_engine_used if has_prescription else None
+        has_watermarked_image = bool(a.prescription.watermarked_image_path) if has_prescription else False
+        medication_schedule: list[dict] = []
+        if has_prescription and a.prescription.medication_schedule:
+            try:
+                parsed_sched = json.loads(a.prescription.medication_schedule)
+                if isinstance(parsed_sched, list):
+                    medication_schedule = parsed_sched
+            except json.JSONDecodeError:
+                medication_schedule = []
 
         has_rating = a.rating is not None
         rating_score = a.rating.score if has_rating else None
@@ -218,6 +238,9 @@ def get_my_appointments(
             "has_prescription": has_prescription,
             "diagnosis": diagnosis,
             "medication_instructions": medication_instructions,
+            "ocr_engine_used": ocr_engine_used,
+            "has_watermarked_image": has_watermarked_image,
+            "medication_schedule": medication_schedule,
             "has_rating": has_rating,
             "rating_score": rating_score,
             "rating_comment": rating_comment
@@ -267,7 +290,7 @@ def book_appointment(
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Appointments must be scheduled on 30-minute intervals (:00 or :30)"
+            detail="Appointments must be scheduled on 30 minute intervals (:00 or :30)"
         )
 
     appt_date_only = appt_clinic_time.date()
@@ -321,7 +344,7 @@ def book_appointment(
     if doctor_conflict:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This 30-minute time slot is already booked for the selected doctor"
+            detail="This 30 minute time slot is already booked for the selected doctor"
         )
 
     patient_conflict = db.query(Appointment).filter(
@@ -334,7 +357,7 @@ def book_appointment(
     if patient_conflict:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="You already have another appointment scheduled during this 30-minute time slot"
+            detail="You already have another appointment scheduled during this 30 minute time slot"
         )
 
     appointment = Appointment(

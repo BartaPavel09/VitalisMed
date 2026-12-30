@@ -3,28 +3,158 @@
 @theme {
   --font-sans: "Instrument Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-page: #f7f5f0;
+  --color-surface: #ffffff;
+  --color-subtle: #efece5;
+  --color-line: #e4e0d8;
+  --color-line-strong: #d5d0c5;
+  --color-bar-muted: #b8b3a8;
+  --color-neutral-dot: #9ca3af;
+
+  --color-ink: #191b1a;
+  --color-ink-secondary: #525450;
+  --color-ink-muted: #6e706a;
+  --color-ink-placeholder: #8c8e87;
+
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1e40af;
+  --color-primary-soft: #eff6ff;
+
+  --color-success: #047857;
+  --color-success-hover: #065f46;
+  --color-success-soft: #e6f6ef;
+  --color-success-line: #7ecba9;
+
+  --color-danger: #b91c1c;
+  --color-danger-hover: #991b1b;
+  --color-danger-soft: #fef2f2;
+  --color-danger-line: #fecaca;
+
+  --color-warning: #b45309;
+  --color-warning-dark: #92400e;
+  --color-warning-soft: #fffbeb;
+  --color-warning-line: #fde68a;
+
+  --shadow-card: 0 1px 2px rgba(25, 27, 26, 0.04);
+  --shadow-preview: 0 8px 24px rgba(25, 27, 26, 0.05);
+  --shadow-popover: 0 8px 24px rgba(25, 27, 26, 0.1);
+  --shadow-modal: 0 12px 32px rgba(25, 27, 26, 0.12);
 }
 
 :root {
-  --bg-page: #f7f5f0;
-  --bg-card: #ffffff;
-  --bg-subtle: #efece5;
-  --border-hairline: #e4e0d8;
-  --text-primary: #191b1a;
-  --text-secondary: #525450;
-  --text-muted: #6e706a;
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
   --ease-out-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 body {
   margin: 0;
   font-family: var(--font-sans);
-  background-color: var(--bg-page);
-  color: var(--text-primary);
+  background-color: var(--color-page);
+  color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+@layer components {
+  .page-shell {
+    @apply min-h-[calc(100vh-4rem)] bg-page py-8 sm:py-10;
+  }
+
+  .page-title {
+    @apply text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-ink;
+  }
+
+  .back-link {
+    @apply mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary transition-colors duration-150 hover:text-ink;
+  }
+
+  .card {
+    @apply rounded-2xl border border-line bg-surface shadow-card;
+  }
+
+  .stat-card {
+    @apply rounded-xl border border-line bg-surface p-5;
+  }
+
+  .panel-inset {
+    @apply rounded-xl border border-line bg-page;
+  }
+
+  .btn-primary {
+    @apply inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2;
+  }
+
+  .btn-secondary {
+    @apply inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 hover:bg-subtle/70 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30;
+  }
+
+  .btn-danger {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-danger-line bg-surface px-3.5 text-xs font-medium text-danger transition-colors duration-150 hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30;
+  }
+
+  .btn-danger-solid {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-danger px-4 text-xs font-medium text-white transition-colors duration-150 hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40;
+  }
+
+  .btn-success {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-success px-3 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-success-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45;
+  }
+
+  .btn-icon-close {
+    @apply rounded-lg p-1.5 text-ink-muted transition-colors duration-150 hover:bg-subtle hover:text-ink;
+  }
+
+  .input-field {
+    @apply h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-placeholder transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20;
+  }
+
+  .select-field {
+    @apply h-10 w-full appearance-none rounded-lg border border-line bg-surface pl-3 pr-9 text-sm text-ink transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20;
+  }
+
+  .textarea-field {
+    @apply w-full rounded-lg border border-line bg-surface p-3 text-sm text-ink placeholder:text-ink-placeholder transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20;
+  }
+
+  .filter-input {
+    @apply h-9 rounded-lg border border-line bg-surface px-3 text-xs text-ink placeholder:text-ink-placeholder transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20;
+  }
+
+  .filter-select {
+    @apply h-9 appearance-none rounded-lg border border-line bg-surface pl-3 pr-8 text-xs text-ink transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20;
+  }
+
+  .checkbox-field {
+    @apply h-4 w-4 rounded border-line-strong text-primary focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .alert-error {
+    @apply flex items-start gap-2.5 rounded-xl border border-danger-line bg-danger-soft p-3.5 text-sm text-danger;
+  }
+
+  .alert-success {
+    @apply flex items-center gap-2.5 rounded-xl border border-success-line bg-success-soft p-3.5 text-sm text-success;
+  }
+
+  .modal-backdrop {
+    @apply fixed inset-0 z-50 flex items-center justify-center bg-ink/35 backdrop-blur-[2px] p-4;
+  }
+
+  .modal-panel {
+    @apply w-full rounded-2xl border border-line bg-surface shadow-modal;
+  }
+
+  .table-base {
+    @apply min-w-full divide-y divide-line text-left text-sm;
+  }
+
+  .table-head {
+    @apply bg-page/70 text-xs font-medium text-ink-muted;
+  }
+
+  .spinner {
+    @apply h-7 w-7 animate-spin rounded-full border-2 border-line border-t-primary;
+  }
 }
 
 @keyframes page-enter {
