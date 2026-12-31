@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { AlertCircle, ArrowLeft, CheckCircle2, Mail } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { AlertCircle, ArrowLeft, CheckCircle2, Mail, Trash2, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import client from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import PhoneInput from '../components/PhoneInput'
@@ -13,7 +13,8 @@ import { extractApiError } from '../utils/apiError'
  * @return {JSX.Element} User profile view and edit form.
  */
 export default function ProfilePage() {
-  const { user, updateUser } = useAuth()
+  const { user, updateUser, logout } = useAuth()
+  const navigate = useNavigate()
   const [profile, setProfile] = useState(null)
   const [fullName, setFullName] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
@@ -21,6 +22,10 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -64,6 +69,23 @@ export default function ProfilePage() {
       setError(extractApiError(err, 'Failed to update profile.'))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleDeleteAccount = async (e) => {
+    e.preventDefault()
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      await client.delete('/auth/me', {
+        data: { password: deletePassword }
+      })
+      logout()
+      navigate('/login', { replace: true })
+    } catch (err) {
+      setDeleteError(extractApiError(err, 'Failed to delete account.'))
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -164,7 +186,7 @@ export default function ProfilePage() {
                 <div className="panel-inset p-4">
                   <div className="text-xs text-ink-muted">Member since</div>
                   <div className="mt-1.5 font-mono text-sm tabular-nums text-ink">
-                    {profile?.created_at ? formatDate(profile.created_at) : '—'}
+                    {profile?.created_at ? formatDate(profile.created_at) : '-'}
                   </div>
                 </div>
               </div>
@@ -181,6 +203,93 @@ export default function ProfilePage() {
             </form>
           )}
         </div>
+
+        {!loading && role === 'patient' && (
+          <div className="card mt-6 border-danger-line p-6 sm:p-8">
+            <h2 className="text-base font-medium text-danger">Delete account</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+              Deleting your account disables login access, anonymizes your personal details, and cancels any upcoming scheduled appointments. Historical medical records and anonymous ratings remain archived for clinic statistics.
+            </p>
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeletePassword('')
+                  setDeleteError('')
+                  setShowDeleteModal(true)
+                }}
+                className="btn-danger"
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Delete my account</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showDeleteModal && (
+          <div className="modal-backdrop">
+            <div className="modal-panel max-w-md p-6">
+              <div className="flex items-start justify-between border-b border-line pb-4">
+                <div>
+                  <h3 className="text-lg font-medium text-ink">Confirm account deletion</h3>
+                  <p className="mt-0.5 text-xs text-ink-secondary">
+                    This action cannot be undone.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteModal(false)}
+                  className="btn-icon-close"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.5} />
+                </button>
+              </div>
+
+              <form onSubmit={handleDeleteAccount} className="mt-5 space-y-4">
+                {deleteError && (
+                  <div className="alert-error gap-2 p-3 text-xs">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+                    <span>{deleteError}</span>
+                  </div>
+                )}
+
+                <p className="text-sm text-ink-secondary">
+                  Enter your current password to confirm account anonymization and cancellation of future appointments.
+                </p>
+
+                <div>
+                  <label htmlFor="delete-confirm-password" className="mb-1.5 block text-sm font-medium text-ink">
+                    Current password
+                  </label>
+                  <input
+                    id="delete-confirm-password"
+                    type="password"
+                    required
+                    autoFocus
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="input-field"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteModal(false)}
+                    className="btn-secondary h-9 text-xs text-ink-secondary hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={deleting} className="btn-danger-solid">
+                    {deleting ? 'Deleting...' : 'Delete account'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

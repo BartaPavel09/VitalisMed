@@ -29,6 +29,10 @@ class UserUpdate(BaseModel):
         return validate_phone_number(v)
 
 
+class AccountDeleteRequest(BaseModel):
+    password: str
+
+
 class UserResponse(UserBase):
     id: int
     role: UserRole

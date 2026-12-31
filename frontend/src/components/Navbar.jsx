@@ -14,7 +14,9 @@ const ROLE_LINKS = {
     { to: '/doctor/appointments', label: 'Appointments' }
   ],
   admin: [
+    { to: '/admin/analytics', label: 'Analytics' },
     { to: '/admin/doctors', label: 'Doctors' },
+    { to: '/admin/patients', label: 'Patients' },
     { to: '/admin/specialties', label: 'Specialties' },
     { to: '/admin/vacations', label: 'Vacation requests' }
   ]

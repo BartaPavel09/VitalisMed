@@ -13,6 +13,7 @@ from app.models.rating import Rating
 from app.services.reminder_service import generate_appointment_ics
 from app.schemas.doctor import (
     DoctorProfileResponse,
+    DoctorRatingItem,
     ShiftItem,
     VacationCreate,
     VacationResponse,
@@ -73,6 +74,24 @@ def get_doctor_profile(
         "average_rating": avg_score,
         "total_ratings": total_count
     }
+
+
+@router.get("/ratings", response_model=list[DoctorRatingItem])
+def get_my_ratings(
+    current_user: User = Depends(require_roles([UserRole.DOCTOR])),
+    db: Session = Depends(get_db)
+) -> list[Rating]:
+    """
+    Retrieve anonymized patient ratings and comments received by the active doctor.
+
+    @param current_user: Authenticated doctor user.
+    @param db: Database session dependency.
+    @return: List of anonymized Rating records containing only score, comment, and timestamp.
+    """
+    doctor = _get_current_doctor(db, current_user)
+    return db.query(Rating).filter(
+        Rating.doctor_id == doctor.id
+    ).order_by(Rating.created_at.desc()).all()
 
 
 @router.get("/shifts", response_model=list[ShiftItem])

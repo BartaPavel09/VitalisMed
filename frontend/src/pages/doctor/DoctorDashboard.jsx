@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { AlertCircle, ArrowRight, Plus, Send, Star, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import client from '../../api/client'
@@ -16,9 +16,11 @@ export default function DoctorDashboard() {
   const [shifts, setShifts] = useState([])
   const [vacations, setVacations] = useState([])
   const [appointments, setAppointments] = useState([])
+  const [ratings, setRatings] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showVacationModal, setShowVacationModal] = useState(false)
+  const reviewsRef = useRef(null)
   const [vacationForm, setVacationForm] = useState({
     startDate: '',
     endDate: '',
@@ -29,17 +31,19 @@ export default function DoctorDashboard() {
     let active = true
     async function loadInitialDashboard() {
       try {
-        const [profileRes, shiftsRes, vacationsRes, apptsRes] = await Promise.all([
+        const [profileRes, shiftsRes, vacationsRes, apptsRes, ratingsRes] = await Promise.all([
           client.get('/doctor/profile'),
           client.get('/doctor/shifts'),
           client.get('/doctor/vacations'),
-          client.get('/doctor/appointments')
+          client.get('/doctor/appointments'),
+          client.get('/doctor/ratings')
         ])
         if (!active) return
         setProfile(profileRes.data)
         setShifts(shiftsRes.data)
         setVacations(vacationsRes.data)
         setAppointments(apptsRes.data.slice(0, 5))
+        setRatings(ratingsRes.data || [])
       } catch {
         if (!active) return
         setError('Failed to load doctor practice data.')
@@ -57,16 +61,18 @@ export default function DoctorDashboard() {
   const fetchDashboardData = async () => {
     setError('')
     try {
-      const [profileRes, shiftsRes, vacationsRes, apptsRes] = await Promise.all([
+      const [profileRes, shiftsRes, vacationsRes, apptsRes, ratingsRes] = await Promise.all([
         client.get('/doctor/profile'),
         client.get('/doctor/shifts'),
         client.get('/doctor/vacations'),
-        client.get('/doctor/appointments')
+        client.get('/doctor/appointments'),
+        client.get('/doctor/ratings')
       ])
       setProfile(profileRes.data)
       setShifts(shiftsRes.data)
       setVacations(vacationsRes.data)
       setAppointments(apptsRes.data.slice(0, 5))
+      setRatings(ratingsRes.data || [])
     } catch {
       setError('Failed to load doctor practice data.')
     } finally {
@@ -119,12 +125,16 @@ export default function DoctorDashboard() {
               </p>
             </div>
 
-            <div className="panel-inset flex items-center gap-4 px-4 py-3">
+            <button
+              type="button"
+              onClick={() => reviewsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="panel-inset flex items-center gap-4 px-4 py-3 text-left transition-colors duration-150 hover:border-line-strong hover:bg-subtle/60"
+            >
               <Star className="h-5 w-5 fill-warning text-warning" strokeWidth={1.5} />
               <div>
                 <div className="flex items-baseline gap-1 font-mono tabular-nums">
                   <span className="text-2xl font-medium text-ink">
-                    {profile?.average_rating > 0 ? profile.average_rating.toFixed(1) : '—'}
+                    {profile?.average_rating > 0 ? profile.average_rating.toFixed(1) : '-'}
                   </span>
                   <span className="text-xs text-ink-muted">/ 5.0</span>
                 </div>
@@ -132,7 +142,7 @@ export default function DoctorDashboard() {
                   {profile?.total_ratings} patient {profile?.total_ratings === 1 ? 'review' : 'reviews'}
                 </p>
               </div>
-            </div>
+            </button>
           </div>
         </div>
 
@@ -255,6 +265,57 @@ export default function DoctorDashboard() {
                 ))
               )}
             </div>
+          </div>
+        </div>
+
+        <div ref={reviewsRef} className="card mt-6 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-4">
+            <div>
+              <h2 className="text-base font-medium text-ink">Patient reviews</h2>
+              <p className="mt-0.5 text-xs text-ink-secondary">
+                Anonymous feedback from completed appointments (patient identities are hidden)
+              </p>
+            </div>
+            <span className="font-mono text-xs tabular-nums text-ink-muted">
+              {ratings.length} {ratings.length === 1 ? 'review' : 'reviews'}
+            </span>
+          </div>
+
+          <div className="mt-2 divide-y divide-line">
+            {ratings.length === 0 ? (
+              <p className="py-8 text-center text-sm text-ink-secondary">
+                No patient reviews yet. Ratings appear here after patients evaluate completed appointments.
+              </p>
+            ) : (
+              ratings.map((review) => (
+                <div key={review.id} className="py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={`h-4 w-4 ${
+                            star <= review.score
+                              ? 'fill-warning text-warning'
+                              : 'text-line-strong'
+                          }`}
+                          strokeWidth={1.5}
+                        />
+                      ))}
+                      <span className="ml-1.5 font-mono text-xs font-medium tabular-nums text-ink">
+                        {review.score} / 5
+                      </span>
+                    </div>
+                    <span className="font-mono text-xs tabular-nums text-ink-muted">
+                      {formatDate(review.created_at)}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
+                    {review.comment || 'No written comment.'}
+                  </p>
+                </div>
+              ))
+            )}
           </div>
         </div>
 

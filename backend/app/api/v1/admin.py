@@ -1,5 +1,6 @@
-from datetime import time
+from datetime import datetime, time, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import hash_password
@@ -7,10 +8,16 @@ from app.api.deps import require_roles
 from app.models.user import User, UserRole
 from app.models.doctor import Doctor, Specialty
 from app.models.shift import DoctorShift, VacationRequest, VacationStatus, DayOfWeek
+from app.models.appointment import Appointment, AppointmentStatus
+from app.models.prescription import Prescription
+from app.models.rating import Rating
 from app.schemas.admin import (
+    AdminAnalyticsResponse,
     DoctorCreate,
     DoctorUpdate,
     DoctorResponse,
+    PatientAdminResponse,
+    PatientAdminUpdate,
     SpecialtyCreate,
     SpecialtyResponse,
     ShiftCreate,
@@ -460,3 +467,316 @@ def update_vacation_status(
     db.commit()
     db.refresh(vacation)
     return vacation
+
+
+@router.get("/patients", response_model=list[PatientAdminResponse])
+def get_patients(db: Session = Depends(get_db)) -> list[dict]:
+    """
+    Retrieve all registered patients along with appointment counts and account status.
+
+    @param db: Database session dependency.
+    @return: List of patient summaries for administration.
+    """
+    patients = db.query(User).filter(
+        User.role == UserRole.PATIENT
+    ).order_by(User.created_at.desc()).all()
+
+    total_map = dict(
+        db.query(Appointment.patient_id, func.count(Appointment.id))
+        .group_by(Appointment.patient_id)
+        .all()
+    )
+    completed_map = dict(
+        db.query(Appointment.patient_id, func.count(Appointment.id))
+        .filter(Appointment.status == AppointmentStatus.COMPLETED)
+        .group_by(Appointment.patient_id)
+        .all()
+    )
+
+    results = []
+    for p in patients:
+        results.append({
+            "id": p.id,
+            "email": p.email,
+            "full_name": p.full_name,
+            "phone_number": p.phone_number,
+            "is_active": p.is_active,
+            "is_anonymized": p.email.endswith("@anonymized.local"),
+            "created_at": p.created_at,
+            "total_appointments": int(total_map.get(p.id, 0)),
+            "completed_appointments": int(completed_map.get(p.id, 0))
+        })
+    return results
+
+
+@router.put("/patients/{patient_id}", response_model=PatientAdminResponse)
+def update_patient(
+    patient_id: int,
+    patient_update: PatientAdminUpdate,
+    db: Session = Depends(get_db)
+) -> dict:
+    """
+    Update a patient's name or phone number from the administrator portal.
+
+    @param patient_id: Target patient user identifier.
+    @param patient_update: Fields to update.
+    @param db: Database session dependency.
+    @return: Updated patient representation.
+    """
+    patient = db.query(User).filter(
+        User.id == patient_id,
+        User.role == UserRole.PATIENT
+    ).first()
+    if not patient:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient not found"
+        )
+
+    if patient.email.endswith("@anonymized.local"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot edit an anonymized patient account"
+        )
+
+    if patient_update.full_name is not None:
+        trimmed = patient_update.full_name.strip()
+        if trimmed:
+            setattr(patient, "full_name", trimmed)
+
+    if patient_update.phone_number is not None or "phone_number" in patient_update.model_fields_set:
+        setattr(patient, "phone_number", patient_update.phone_number)
+
+    db.commit()
+    db.refresh(patient)
+
+    total_appts = db.query(Appointment).filter(Appointment.patient_id == patient.id).count()
+    completed_appts = db.query(Appointment).filter(
+        Appointment.patient_id == patient.id,
+        Appointment.status == AppointmentStatus.COMPLETED
+    ).count()
+
+    return {
+        "id": patient.id,
+        "email": patient.email,
+        "full_name": patient.full_name,
+        "phone_number": patient.phone_number,
+        "is_active": patient.is_active,
+        "is_anonymized": False,
+        "created_at": patient.created_at,
+        "total_appointments": total_appts,
+        "completed_appointments": completed_appts
+    }
+
+
+@router.patch("/patients/{patient_id}/status", response_model=PatientAdminResponse)
+def toggle_patient_status(patient_id: int, db: Session = Depends(get_db)) -> dict:
+    """
+    Activate or deactivate a patient account.
+
+    @param patient_id: Target patient user identifier.
+    @param db: Database session dependency.
+    @return: Updated patient representation.
+    """
+    patient = db.query(User).filter(
+        User.id == patient_id,
+        User.role == UserRole.PATIENT
+    ).first()
+    if not patient:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient not found"
+        )
+
+    if patient.email.endswith("@anonymized.local"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot reactivate a deleted and anonymized patient account"
+        )
+
+    setattr(patient, "is_active", not patient.is_active)
+    db.commit()
+    db.refresh(patient)
+
+    total_appts = db.query(Appointment).filter(Appointment.patient_id == patient.id).count()
+    completed_appts = db.query(Appointment).filter(
+        Appointment.patient_id == patient.id,
+        Appointment.status == AppointmentStatus.COMPLETED
+    ).count()
+
+    return {
+        "id": patient.id,
+        "email": patient.email,
+        "full_name": patient.full_name,
+        "phone_number": patient.phone_number,
+        "is_active": patient.is_active,
+        "is_anonymized": False,
+        "created_at": patient.created_at,
+        "total_appointments": total_appts,
+        "completed_appointments": completed_appts
+    }
+
+
+@router.get("/analytics", response_model=AdminAnalyticsResponse)
+def get_admin_analytics(db: Session = Depends(get_db)) -> dict:
+    """
+    Compute clinic-wide analytics covering appointments by specialty, shift utilization, and doctor ratings.
+
+    @param db: Database session dependency.
+    @return: Aggregated AdminAnalyticsResponse payload including full patient-identified reviews for admins.
+    """
+    specialties = db.query(Specialty).order_by(Specialty.name).all()
+    doctors = db.query(Doctor).join(User).all()
+    patients = db.query(User).filter(User.role == UserRole.PATIENT).all()
+    appointments = db.query(Appointment).all()
+    shifts = db.query(DoctorShift).all()
+    ratings = db.query(Rating).order_by(Rating.created_at.desc()).all()
+    total_prescriptions = db.query(Prescription).count()
+
+    scheduled_count = sum(1 for a in appointments if a.status == AppointmentStatus.SCHEDULED)
+    completed_count = sum(1 for a in appointments if a.status == AppointmentStatus.COMPLETED)
+    cancelled_count = sum(1 for a in appointments if a.status == AppointmentStatus.CANCELLED)
+
+    avg_rating = (
+        round(sum(r.score for r in ratings) / len(ratings), 2)
+        if ratings
+        else 0.0
+    )
+
+    totals = {
+        "total_appointments": len(appointments),
+        "scheduled_appointments": scheduled_count,
+        "completed_appointments": completed_count,
+        "cancelled_appointments": cancelled_count,
+        "total_patients": len(patients),
+        "active_patients": sum(1 for p in patients if p.is_active),
+        "total_doctors": len(doctors),
+        "active_doctors": sum(1 for d in doctors if d.user.is_active),
+        "total_ratings": len(ratings),
+        "overall_average_rating": avg_rating,
+        "total_prescriptions": total_prescriptions
+    }
+
+    doctor_by_id = {d.id: d for d in doctors}
+
+    spec_appts: dict[int, dict] = {
+        s.id: {
+            "specialty_id": s.id,
+            "specialty_name": s.name,
+            "total": 0,
+            "scheduled": 0,
+            "completed": 0,
+            "cancelled": 0
+        }
+        for s in specialties
+    }
+
+    for appt in appointments:
+        doc = doctor_by_id.get(appt.doctor_id)
+        if not doc or doc.specialty_id not in spec_appts:
+            continue
+        bucket = spec_appts[doc.specialty_id]
+        bucket["total"] += 1
+        if appt.status == AppointmentStatus.SCHEDULED:
+            bucket["scheduled"] += 1
+        elif appt.status == AppointmentStatus.COMPLETED:
+            bucket["completed"] += 1
+        elif appt.status == AppointmentStatus.CANCELLED:
+            bucket["cancelled"] += 1
+
+    appointments_by_specialty = sorted(
+        spec_appts.values(),
+        key=lambda item: (-item["total"], item["specialty_name"])
+    )
+
+    spec_shift_minutes: dict[int, int] = {s.id: 0 for s in specialties}
+    for shift in shifts:
+        doc = doctor_by_id.get(shift.doctor_id)
+        if not doc or not doc.user.is_active or doc.specialty_id not in spec_shift_minutes:
+            continue
+        duration_min = max(0, _time_to_minutes(shift.end_time) - _time_to_minutes(shift.start_time))
+        spec_shift_minutes[doc.specialty_id] += duration_min
+
+    now = datetime.now(timezone.utc)
+    week_start = now - timedelta(days=7)
+    week_end = now + timedelta(days=7)
+    spec_booked_slots: dict[int, int] = {s.id: 0 for s in specialties}
+    for appt in appointments:
+        if appt.status == AppointmentStatus.CANCELLED:
+            continue
+        appt_dt = appt.appointment_date
+        if appt_dt.tzinfo is None:
+            appt_dt = appt_dt.replace(tzinfo=timezone.utc)
+        if week_start <= appt_dt <= week_end:
+            doc = doctor_by_id.get(appt.doctor_id)
+            if doc and doc.specialty_id in spec_booked_slots:
+                spec_booked_slots[doc.specialty_id] += 1
+
+    shift_utilization = []
+    for s in specialties:
+        weekly_minutes = spec_shift_minutes[s.id]
+        weekly_hours = round(weekly_minutes / 60.0, 1)
+        weekly_capacity = weekly_minutes // 30
+        booked = spec_booked_slots[s.id]
+        utilization_pct = (
+            min(100.0, round((booked / weekly_capacity) * 100.0, 1))
+            if weekly_capacity > 0
+            else 0.0
+        )
+        shift_utilization.append({
+            "specialty_id": s.id,
+            "specialty_name": s.name,
+            "weekly_shift_hours": weekly_hours,
+            "weekly_slot_capacity": weekly_capacity,
+            "booked_slots": booked,
+            "utilization_pct": utilization_pct
+        })
+
+    ratings_by_doc: dict[int, list[Rating]] = {}
+    for r in ratings:
+        ratings_by_doc.setdefault(r.doctor_id, []).append(r)
+
+    completed_by_doc: dict[int, int] = {}
+    for appt in appointments:
+        if appt.status == AppointmentStatus.COMPLETED:
+            completed_by_doc[appt.doctor_id] = completed_by_doc.get(appt.doctor_id, 0) + 1
+
+    doctor_ratings = []
+    for doc in doctors:
+        doc_revs = ratings_by_doc.get(doc.id, [])
+        doc_avg = round(sum(r.score for r in doc_revs) / len(doc_revs), 2) if doc_revs else 0.0
+        doctor_ratings.append({
+            "doctor_id": doc.id,
+            "doctor_name": doc.user.full_name,
+            "specialty_name": doc.specialty.name if doc.specialty else "General",
+            "average_rating": doc_avg,
+            "total_ratings": len(doc_revs),
+            "completed_appointments": completed_by_doc.get(doc.id, 0)
+        })
+    doctor_ratings.sort(key=lambda item: (-item["average_rating"], -item["total_ratings"], item["doctor_name"]))
+
+    recent_ratings = []
+    for r in ratings:
+        doc = doctor_by_id.get(r.doctor_id)
+        recent_ratings.append({
+            "id": r.id,
+            "appointment_id": r.appointment_id,
+            "appointment_date": r.appointment.appointment_date,
+            "doctor_id": r.doctor_id,
+            "doctor_name": doc.user.full_name if doc else "Unknown Doctor",
+            "specialty_name": doc.specialty.name if (doc and doc.specialty) else "General",
+            "patient_id": r.patient_id,
+            "patient_name": r.patient.full_name if r.patient else "Unknown Patient",
+            "patient_email": r.patient.email if r.patient else "",
+            "score": r.score,
+            "comment": r.comment,
+            "created_at": r.created_at
+        })
+
+    return {
+        "totals": totals,
+        "appointments_by_specialty": appointments_by_specialty,
+        "shift_utilization": shift_utilization,
+        "doctor_ratings": doctor_ratings,
+        "recent_ratings": recent_ratings
+    }

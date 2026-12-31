@@ -1,11 +1,14 @@
+import uuid
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import hash_password, verify_password, create_access_token
 from app.api.deps import get_current_user
 from app.models.user import User, UserRole
+from app.models.appointment import Appointment, AppointmentStatus
 from app.schemas.auth import LoginRequest, Token
-from app.schemas.user import UserCreate, UserUpdate, UserResponse
+from app.schemas.user import AccountDeleteRequest, UserCreate, UserUpdate, UserResponse
 
 router = APIRouter()
 
@@ -108,3 +111,49 @@ def update_current_user_profile(
     db.commit()
     db.refresh(current_user)
     return current_user
+
+
+@router.delete("/me", response_model=dict)
+def delete_own_account(
+    payload: AccountDeleteRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+) -> dict:
+    """
+    Soft-delete and anonymize an authenticated patient account while preserving medical analytics integrity.
+
+    @param payload: Confirmation payload containing the patient's current password.
+    @param current_user: Authenticated patient user.
+    @param db: Database session dependency.
+    @return: Confirmation message dictionary.
+    """
+    if current_user.role != UserRole.PATIENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only patient accounts can be self-deleted"
+        )
+
+    if not verify_password(payload.password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Incorrect password. Account deletion cancelled."
+        )
+
+    now = datetime.now(timezone.utc)
+    future_appts = db.query(Appointment).filter(
+        Appointment.patient_id == current_user.id,
+        Appointment.status == AppointmentStatus.SCHEDULED,
+        Appointment.appointment_date > now
+    ).all()
+    for appt in future_appts:
+        setattr(appt, "status", AppointmentStatus.CANCELLED)
+
+    anonymized_email = f"deleted_patient_{current_user.id}_{uuid.uuid4().hex[:8]}@anonymized.local"
+    setattr(current_user, "full_name", "Deleted Patient")
+    setattr(current_user, "email", anonymized_email)
+    setattr(current_user, "phone_number", None)
+    setattr(current_user, "hashed_password", hash_password(uuid.uuid4().hex))
+    setattr(current_user, "is_active", False)
+
+    db.commit()
+    return {"message": "Account anonymized and deactivated successfully"}

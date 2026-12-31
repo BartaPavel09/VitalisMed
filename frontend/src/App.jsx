@@ -8,7 +8,9 @@ import RegisterPage from './pages/auth/RegisterPage'
 import Dashboard from './pages/Dashboard'
 import ProfilePage from './pages/ProfilePage'
 import AdminDashboard from './pages/admin/AdminDashboard'
+import AdminAnalytics from './pages/admin/AdminAnalytics'
 import ManageDoctors from './pages/admin/ManageDoctors'
+import ManagePatients from './pages/admin/ManagePatients'
 import ManageSpecialties from './pages/admin/ManageSpecialties'
 import VacationApprovals from './pages/admin/VacationApprovals'
 import DoctorDashboard from './pages/doctor/DoctorDashboard'
@@ -59,10 +61,26 @@ function App() {
                 }
               />
               <Route
+                path="/admin/analytics"
+                element={
+                  <ProtectedRoute allowedRoles={['admin']}>
+                    <AdminAnalytics />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/admin/doctors"
                 element={
                   <ProtectedRoute allowedRoles={['admin']}>
                     <ManageDoctors />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/patients"
+                element={
+                  <ProtectedRoute allowedRoles={['admin']}>
+                    <ManagePatients />
                   </ProtectedRoute>
                 }
               />

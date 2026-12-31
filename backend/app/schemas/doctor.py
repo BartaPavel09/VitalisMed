@@ -66,3 +66,12 @@ class DoctorAppointmentResponse(BaseModel):
     medication_instructions: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class DoctorRatingItem(BaseModel):
+    id: int
+    score: int
+    comment: str | None = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
